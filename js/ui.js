@@ -904,6 +904,10 @@
 
   // ================= 装箱清单页 =================
 
+  // v1.9.13 搜索词（模块级，跨重渲染保留）
+
+  var pkQ = '';
+
 
 
   PAGES.packings = async function () {
@@ -936,13 +940,16 @@
 
       var skuList = Object.keys(skuMap);
 
+      // v1.9.13 搜索 haystack：文件名 + 关联单号 + 全量 SKU（SKU 汇总列仅显示前3个，搜索走完整清单）
+      var hay = ((p.fileName || '') + ' ' + (p.orderNos || []).join(' ') + ' ' + skuList.join(' ')).toLowerCase();
+
 
 
       var skuTxt = skuList.length ? ('共' + skuList.length + '种：' + skuList.slice(0, 3).map(function (s) { return s + '×' + skuMap[s]; }).join(', ') + (skuList.length > 3 ? ' +' + (skuList.length - 3) : '')) : '-';
 
 
 
-      return '<tr><td>' + esc(p.fileName) + '</td><td class="mono">' + esc((p.orderNos || []).join(', ') || '-') + '</td>' +
+      return '<tr data-hay="' + esc(hay) + '"><td>' + esc(p.fileName) + '</td><td class="mono">' + esc((p.orderNos || []).join(', ') || '-') + '</td>' +
 
 
 
@@ -990,15 +997,20 @@
 
 
 
-      '<span class="hint">解析后可直接「生成订单」——针对已在其他系统核对过的装箱清单，无需再导聚水潭订单</span></div>' +
+      '<span class="hint">解析后可直接「生成订单」——针对已在其他系统核对过的装箱清单，无需再导聚水潭订单</span>' +
 
+      // v1.9.13 搜索框（工具栏右侧）
+      '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">' +
+      '<input id="pk-q" type="text" placeholder="搜索：文件名 / 关联单号 / SKU" value="' + esc(pkQ) + '" style="width:250px">' +
+      '<button class="btn sm ghost" id="pk-q-clear" style="display:none">清空</button></span></div>' +
 
+      '<div id="pk-count" class="hint" style="margin:4px 0"></div>' +
 
       '<table class="grid"><tr><th>文件名</th><th>关联单号</th><th>箱数</th><th>总数量</th><th>SKU 汇总</th><th>总毛重(KG)</th><th>体积(CBM)</th><th>导入时间</th><th>操作</th></tr>' +
 
+      (rows || '<tr><td colspan="9" class="empty">暂无装箱清单</td></tr>') + '</table>' +
 
-
-      (rows || '<tr><td colspan="9" class="empty">暂无装箱清单</td></tr>') + '</table></div>';
+      '<div id="pk-empty" class="hint" style="display:none;text-align:center;padding:14px 0"></div></div>';
 
 
 
@@ -1036,7 +1048,33 @@
 
     };
 
-
+    // v1.9.13 搜索：文件名/关联单号/SKU(全量) 实时过滤（DOM 级，不整页重渲染，不丢输入焦点）
+    var qEl = document.getElementById('pk-q');
+    var applyPkFilter = function () {
+      var kw = (pkQ || '').trim().toLowerCase();
+      var trs = document.querySelectorAll('tr[data-hay]');
+      var n = 0;
+      trs.forEach(function (tr) {
+        var hit = !kw || tr.getAttribute('data-hay').indexOf(kw) >= 0;
+        tr.style.display = hit ? '' : 'none';
+        if (hit) n++;
+      });
+      var cEl = document.getElementById('pk-count'), eEl = document.getElementById('pk-empty'), clr = document.getElementById('pk-q-clear');
+      if (cEl) cEl.textContent = kw ? ('共 ' + trs.length + ' 条，命中 ' + n + ' 条') : '';
+      if (eEl) {
+        var none = kw && !n;
+        eEl.style.display = none ? 'block' : 'none';
+        if (none) eEl.textContent = '无匹配「' + (pkQ || '').trim() + '」的装箱清单';
+      }
+      if (clr) clr.style.display = kw ? '' : 'none';
+    };
+    if (qEl) {
+      qEl.value = pkQ;
+      qEl.oninput = function () { pkQ = this.value; applyPkFilter(); };
+    }
+    var clrEl = document.getElementById('pk-q-clear');
+    if (clrEl) clrEl.onclick = function () { pkQ = ''; if (qEl) qEl.value = ''; applyPkFilter(); if (qEl) qEl.focus(); };
+    applyPkFilter();
 
     document.getElementById('pk-file').onchange = async function () {
 
