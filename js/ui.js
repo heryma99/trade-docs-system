@@ -800,17 +800,17 @@
 
       if (!ids.length) { toast('请先勾选订单', 'err'); return; }
 
+      // v1.9.15 级联：批量删订单同时删除引用它们的单证（发票/订舱）
+      var dds = await docsOfOrders(ids);
+      var msg = dds.docs.length
+        ? ('确认删除所选 ' + ids.length + ' 个订单？将同时删除 ' + dds.docs.length + ' 张引用它们的单证（' + dds.label + '，整张删除）。')
+        : ('确认删除所选 ' + ids.length + ' 个订单？');
+      if (!(await confirmBox(msg, true))) return;
 
-
-      if (!(await confirmBox('确认删除所选 ' + ids.length + ' 个订单？', true))) return;
-
-
-
+      for (var _d2 = 0; _d2 < dds.docs.length; _d2++) await db.del('documents', dds.docs[_d2].id);
       for (var i = 0; i < ids.length; i++) await db.del('orders', ids[i]);
 
-
-
-      toast('已删除', 'ok'); render();
+      toast(dds.docs.length ? ('已删除订单及 ' + dds.docs.length + ' 张关联单证') : '已删除', 'ok'); render();
 
 
 
@@ -824,13 +824,16 @@
 
       b.onclick = async function () {
 
+        // v1.9.15 级联：删订单同时删除引用它的单证（发票/订舱）
+        var dd = await docsOfOrders([b.dataset.id]);
+        var msg = dd.docs.length
+          ? ('删除该订单将同时删除 ' + dd.docs.length + ' 张引用它的单证（' + dd.label + '，整张删除）。确认删除？')
+          : '确认删除该订单？';
+        if (!(await confirmBox(msg, true))) return;
 
-
-        if (!(await confirmBox('确认删除该订单？', true))) return;
-
-
-
-        await db.del('orders', b.dataset.id); toast('已删除', 'ok'); render();
+        for (var _dk = 0; _dk < dd.docs.length; _dk++) await db.del('documents', dd.docs[_dk].id);
+        await db.del('orders', b.dataset.id);
+        toast(dd.docs.length ? ('已删除订单及 ' + dd.docs.length + ' 张关联单证') : '已删除', 'ok'); render();
 
 
 
@@ -907,6 +910,20 @@
   // v1.9.13 搜索词（模块级，跨重渲染保留）
 
   var pkQ = '';
+
+  // v1.9.15 级联辅助：收集引用指定订单的单证（发票/订舱，documents.orderIds 含任一订单即命中）
+  async function docsOfOrders(orderIds) {
+    if (!orderIds || !orderIds.length) return { docs: [], label: '' };
+    var all = await db.all('documents');
+    var hit = all.filter(function (d) {
+      return (d.orderIds || []).some(function (id) { return orderIds.indexOf(id) >= 0; });
+    });
+    if (!hit.length) return { docs: [], label: '' };
+    var inv = hit.filter(function (d) { return d.kind === 'invoice'; }).length;
+    var bkg = hit.length - inv;
+    var label = inv && bkg ? (inv + ' 张发票 / ' + bkg + ' 张订舱单') : (inv ? (inv + ' 张发票') : (bkg + ' 张订舱单'));
+    return { docs: hit, label: label };
+  }
 
 
 
@@ -1142,21 +1159,25 @@
 
       b.onclick = async function () {
 
-        // v1.9.14 级联删除：先扫描由该清单生成的订单（from_parking 且 packingId 匹配），确认框明示后一并删除
+        // v1.9.15 完整级联：清单 → 其生成的订单(from_parking+packingId) → 引用这些订单的单证(发票/订舱)
         var pid = b.dataset.id;
         var allOrders = await db.all('orders');
         var linked = allOrders.filter(function (o) { return o.source === 'from_parking' && o.packingId === pid; });
-        var linkedNos = linked.map(function (o) { return o.orderNo; });
-        var msg = linked.length
-          ? ('删除该装箱清单将同时删除 ' + linked.length + ' 个由它生成的订单：' + linkedNos.join('、') +
-             (linked.length > 8 ? ' …' : '') +
-             '。⚠ 若这些订单已被发票/订舱单引用，单证记录中的订单引用将断开（历史单证数据快照不受影响）。确认删除？')
+        var linkedIds = linked.map(function (o) { return o.id; });
+        var linkedNos = linked.map(function (o) { return esc(o.orderNo); });
+        var dd = await docsOfOrders(linkedIds);
+        var parts = [];
+        if (linked.length) parts.push(linked.length + ' 个由它生成的订单：' + linkedNos.join('、') + (linkedNos.length > 8 ? ' …' : ''));
+        if (dd.docs.length) parts.push(dd.docs.length + ' 张关联单证（' + dd.label + '，整张删除）');
+        var msg = parts.length
+          ? ('删除该装箱清单将同时删除' + parts.join('，以及') + '。确认删除？')
           : '确认删除该装箱清单？';
         if (!(await confirmBox(msg, true))) return;
 
-        for (var k = 0; k < linked.length; k++) await db.del('orders', linked[k].id);
+        for (var k = 0; k < dd.docs.length; k++) await db.del('documents', dd.docs[k].id);
+        for (var k2 = 0; k2 < linked.length; k2++) await db.del('orders', linked[k2].id);
         await db.del('packings', pid);
-        toast(linked.length ? ('已删除装箱清单及 ' + linked.length + ' 个关联订单') : '已删除', 'ok');
+        toast(parts.length ? ('已删除装箱清单及 ' + linked.length + ' 个订单' + (dd.docs.length ? ('、' + dd.docs.length + ' 张单证') : '')) : '已删除', 'ok');
         render();
 
 
