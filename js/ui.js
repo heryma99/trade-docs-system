@@ -1159,10 +1159,14 @@
 
       b.onclick = async function () {
 
-        // v1.9.15 完整级联：清单 → 其生成的订单(from_parking+packingId) → 引用这些订单的单证(发票/订舱)
+        // v1.9.16 关联规则升级：packingId 指纹匹配 + 关联单号匹配（含聚水潭导入的同单号订单）
         var pid = b.dataset.id;
+        var pkRec = await db.get('packings', pid);
+        var pkNos = (pkRec && pkRec.orderNos) || [];
         var allOrders = await db.all('orders');
-        var linked = allOrders.filter(function (o) { return o.source === 'from_parking' && o.packingId === pid; });
+        var linked = allOrders.filter(function (o) {
+          return o.packingId === pid || pkNos.indexOf(o.orderNo) >= 0;
+        });
         var linkedIds = linked.map(function (o) { return o.id; });
         var linkedNos = linked.map(function (o) { return esc(o.orderNo); });
         var dd = await docsOfOrders(linkedIds);
