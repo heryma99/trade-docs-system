@@ -1142,13 +1142,22 @@
 
       b.onclick = async function () {
 
+        // v1.9.14 级联删除：先扫描由该清单生成的订单（from_parking 且 packingId 匹配），确认框明示后一并删除
+        var pid = b.dataset.id;
+        var allOrders = await db.all('orders');
+        var linked = allOrders.filter(function (o) { return o.source === 'from_parking' && o.packingId === pid; });
+        var linkedNos = linked.map(function (o) { return o.orderNo; });
+        var msg = linked.length
+          ? ('删除该装箱清单将同时删除 ' + linked.length + ' 个由它生成的订单：' + linkedNos.join('、') +
+             (linked.length > 8 ? ' …' : '') +
+             '。⚠ 若这些订单已被发票/订舱单引用，单证记录中的订单引用将断开（历史单证数据快照不受影响）。确认删除？')
+          : '确认删除该装箱清单？';
+        if (!(await confirmBox(msg, true))) return;
 
-
-        if (!(await confirmBox('确认删除该装箱清单？', true))) return;
-
-
-
-        await db.del('packings', b.dataset.id); toast('已删除', 'ok'); render();
+        for (var k = 0; k < linked.length; k++) await db.del('orders', linked[k].id);
+        await db.del('packings', pid);
+        toast(linked.length ? ('已删除装箱清单及 ' + linked.length + ' 个关联订单') : '已删除', 'ok');
+        render();
 
 
 
