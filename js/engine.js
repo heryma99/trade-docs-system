@@ -795,6 +795,9 @@
       hasBattery: meta.hasBattery || '',
       /* v1.9.25 RXO 报关问询三项（return 键 + valOf 分支两处同步，红线） */
       hasWoodPack: meta.hasWoodPack || '', hasCustomsDocs: meta.hasCustomsDocs || '',
+      /* v1.9.26 RXO 选项框对应字段（供 zip_post 勾选 ActiveX 复选框） */
+      currencyPay: meta.currencyPay || '', rmbTaxInvoice: meta.rmbTaxInvoice || '',
+      freightPayableAt: meta.freightPayableAt || '', transportClause: meta.transportClause || '',
       /* v1.9.17 COH 新增数据键（return 键 + valOf 分支两处同步，红线） */
       cohUnNo: meta.cohUnNo || '', cohTaxTitle: meta.cohTaxTitle || '',
       cohPickupPlace: meta.cohPickupPlace || '', cohBlType: meta.cohBlType || '',
@@ -1047,7 +1050,14 @@
       /* v1.9.25：RXO 表单自带三个报关问询项（值格 D44:E44 / D45:E45 / D46:E46），此前系统完全不填 */
       { key: 'hasWoodPack', label: '是否含原木包装', type: 'select', options: ['否', '是'], def: '否' },
       { key: 'hasBattery', label: '是否含电池', type: 'select', options: ['否', '是'], def: '否' },
-      { key: 'hasCustomsDocs', label: '有无报关资料', type: 'select', options: ['有', '无'], def: '有' }
+      { key: 'hasCustomsDocs', label: '有无报关资料', type: 'select', options: ['有', '无'], def: '有' },
+      /* v1.9.26：RXO 表单还有 4 组选项框（模板带 18 个 ActiveX 复选框，值格由 zip_post 勾选）
+         —— 这里补对应的文字值格（模板原文是「USD␣␣␣RMB」「YES␣␣␣NO」这类留白，
+            框画在留白处，文字由系统写入对应位置） */
+      { key: 'freightPayableAt', label: '运费支付地', type: 'select', options: ['预付', '到付'], def: '预付' },
+      { key: 'currencyPay', label: '付款币种', type: 'select', options: ['USD', 'RMB'], def: 'USD' },
+      { key: 'rmbTaxInvoice', label: 'RMB 税务发票', type: 'select', options: ['YES', 'NO'], def: 'YES' },
+      { key: 'transportClause', label: '运输条款', type: 'select', options: ['本地费用', '其他费用', '卸货费', '目的地费用'], def: '本地费用' }
     ], cells: {
       /* v1.9.25 修正（地面真值 rxo_diff.json normal/sample 双证：已填原版 A3=公司名、A4=地址分两格）：
          原 A3:'shipper' 会把「公司名\n地址」拼进 A3:D3 合并格 → 行高不够第二行溢出压到 R4（信息错位）。 */
@@ -1057,6 +1067,7 @@
       /* v1.9.25 新增接线：起运机场 A25:B25 / 目的地机场 A27:B27（From/To (Departure/Destination Airport) 下方值格）；
          C27=最终目的地 / F14=S/O No. 键已存在但页面步骤3 暂无对应输入框，先接上（值为空则不写）。 */
       A25: 'pol', A27: 'pod', C27: 'finalDest', F14: 'soNo',
+      A23: 'carrier', C23: 'placeOfReceipt',
       A32: 'marks', F32: 'gw', G32: 'volume', C33: 'boxCount', D33: 'nameEn@line', D41: 'nameCn@line',
       B42: 'hsCode6', C41: 'crd',
       D44: 'hasWoodPackText', D45: 'hasBatteryText', D46: 'hasCustomsDocsText'

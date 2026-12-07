@@ -7814,7 +7814,11 @@
             customsType: _bkD.customsType, incoterms: _bkD.incoterms, freightTerms: _bkD.freightTerms,
             showHs: _bkD.showHs, specialCargo: _bkD.specialCargo, docsAttach: _bkD.docsAttach,
             blRequire: _bkD.blRequire, entrustPickup: _bkD.entrustPickup, docsAttachCeva: _bkD.docsAttachCeva,
-            serviceMode: _bkD.serviceMode, serviceScope: _bkD.serviceScope
+            serviceMode: _bkD.serviceMode, serviceScope: _bkD.serviceScope,
+            /* v1.9.26 RXO：18 个 ActiveX 复选框的勾选依据（原木/电池/报关资料/币种/RMB发票/起运目的地） */
+            hasWoodPack: _bkD.hasWoodPack, hasBattery: _bkD.hasBattery, hasCustomsDocs: _bkD.hasCustomsDocs,
+            currencyPay: _bkD.currencyPay, rmbTaxInvoice: _bkD.rmbTaxInvoice,
+            pol: _bkD.pol, pod: _bkD.pod
           } });
         } else {
           await exporter.download(w._wb, fname);

@@ -46,7 +46,11 @@
 
   /** 解压/压缩后端：浏览器 CompressionStream，Node zlib。 */
   function makeCodec() {
-    if (typeof DecompressionStream !== 'undefined' && typeof CompressionStream !== 'undefined') {
+    /* v1.9.26：Node 端优先用 zlib —— Node 18+ 也有全局 CompressionStream/DecompressionStream，
+       原实现先判 web 分支 → Node 端永远命中 web 分支，产出的 zip 在 Node 里读不回来
+       （端到端验证读回报 "Can't find end of central directory"）。浏览器端仍走 web 分支。 */
+    var isNode = (typeof process !== 'undefined' && process.versions && process.versions.node);
+    if (!isNode && typeof DecompressionStream !== 'undefined' && typeof CompressionStream !== 'undefined') {
       return {
         kin: 'web',
         inflate: function (u8) {
@@ -359,6 +363,27 @@
             'ctrlProp8.xml':  function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; },
             'ctrlProp12.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('PREPAID') >= 0; },
             'ctrlProp13.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; }
+          },
+          /* RXO：v1.9.26 新增。RXO 模板带 18 个 ActiveX 复选框（ctrlProp1-18），
+             位置由 VML anchor 实证（rxo_ctrl_map.py）：
+               ctrlProp1=E24  ctrlProp2/3/5/6=F24（INCOTERMS 6 选项区）
+               ctrlProp4=E24（运费支付地第 2 个）  ctrlProp7=B44 ctrlProp8=C44（含原木/不含原木）
+               ctrlProp9=B46（有报关资料）ctrlProp10=C45（不含电池）
+               ctrlProp11/12=B43/C43（运输条款）ctrlProp13=C25（Origin）ctrlProp14=D25（Destination）
+               ctrlProp15/16=F25/G25（RMB 发票 YES/NO）ctrlProp17/18=F26/G26（付款币种 USD/RMB）
+             ★ 只映射「语义确定」的框；INCOTERMS 6 选项与运费支付地的选项文字不在模板内
+               （原件里该区域无选项文字），无依据不猜 → 不映射，由人工勾。 */
+          RXO: {
+            'ctrlProp7.xml':  function (d) { return String(d.hasWoodPack || '').trim() === '是'; },
+            'ctrlProp8.xml':  function (d) { return String(d.hasWoodPack || '').trim() === '否'; },
+            'ctrlProp9.xml':  function (d) { return String(d.hasCustomsDocs || '').trim() === '有'; },
+            'ctrlProp10.xml': function (d) { return String(d.hasBattery || '').trim() === '否'; },
+            'ctrlProp13.xml': function (d) { return String(d.pol || '').trim() !== ''; },
+            'ctrlProp14.xml': function (d) { return String(d.pod || '').trim() !== ''; },
+            'ctrlProp17.xml': function (d) { return String(d.currencyPay || '').trim() === 'USD'; },
+            'ctrlProp18.xml': function (d) { return String(d.currencyPay || '').trim() === 'RMB'; },
+            'ctrlProp15.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'YES'; },
+            'ctrlProp16.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'NO'; }
           }
         };
         var _carrierKey = String((ctrlData && ctrlData.carrier) || '').trim().toUpperCase();
@@ -471,8 +496,10 @@
                   var _a2 = _anchorByProp[tickedProps[tp2]];
                   if (_a2 && _a2.r === _p[2] && _a2.c === _p[0] && Math.abs(_a2.co - _p[1]) <= 2 && Math.abs(_a2.ro - _p[3]) <= 2) { _hit = tickedProps[tp2]; break; }
                 }
-                if (_hit && _cd[1].indexOf('<x:Checked>') < 0) {
+                if (_hit && !/<x:Checked>1<\/x:Checked>/.test(_cd[1])) {
                   var _newSh = _sh.replace(/(<x:ClientData ObjectType="Checkbox">)/, '$1<x:Checked>1</x:Checked>');
+                  // 已有 <x:Checked>0</x:Checked> 时改为 1（模板默认未勾 → 命中即勾）
+                  _newSh = _newSh.replace(/<x:Checked>0<\/x:Checked>/g, '');
                   _vx = _vx.split(_sh).join(_newSh);
                   _vmod = true;
                   rep.vmlTicked = (rep.vmlTicked || 0) + 1;
