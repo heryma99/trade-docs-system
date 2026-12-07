@@ -1170,9 +1170,11 @@
       C34: 'pol', A36: 'pod', C38: 'pod',
       F30: 'containerTypeMark', F31: 'volumeNum',
       I33: 'orderNos', J78: 'orderNos',
-      E43: 'nameCn@line', F43: 'nameEn@line', C44: 'boxCountNum', I43: 'gwNum', J43: 'volumeNum',
+      E43: 'nameCn@line', F43: 'nameEn@line', C44: 'boxCountNum', D44: 'cohCtnsUnit', I43: 'gwNum', J43: 'volumeNum',
       H49: 'hsCode6', A45: 'marks',
-      G53: 'incotermsMark', F57: 'blTypeMark'
+      /* 勾选区按列独立：F53=FOB / G53=EX-WORK / H53=C&F；F57=电放YES / G57=电放NO */
+      F53: 'incotermsFobMark', G53: 'incotermsExwMark', H53: 'incotermsCFMark',
+      F57: 'blTelexYesMark', G57: 'blTelexNoMark'
     } },
     { name: 'WELLFAST', mode: 'sea', cells: {
       C8: 'shipper', C17: 'consignee', C32: 'pol', C35: 'pod', D39: 'marks', C57: 'remark',
@@ -1474,6 +1476,7 @@
         return _rows.join(String.fromCharCode(10));
       }
       /* v1.9.17 COH C1-C8 复核修复：全部 coh* 键（新增数据键 = preset + valOf 两处同步） */
+      if (spec === 'cohCtnsUnit') return 'ctns'; // v1.9.21 AIT 件数单位：C44 数字 + D44=ctns（对齐样张 42 ctns）
       if (spec === 'cohBlank') return ''; // 清空 Booking Party 残留（B11/B12/F15 标签格另由模板原文保留）
       if (spec === 'cohTransport') return String(data.transport || 'BY SEA');
       if (spec === 'cohService') return String(data.containerType || '') ? 'FCL' : 'LCL';
@@ -1495,8 +1498,13 @@
         if (_ctm.indexOf('20GP') >= 0 || _ctm.indexOf("20'") >= 0) return _base + '(   √   ) 20\' / (       ) 40\' / (       ) 40\'HQ';
         return '';
       }
-      if (spec === 'incotermsMark') { var _im = String(data.incoterms || '').toUpperCase(); return (_im.indexOf('FOB') >= 0 || _im.indexOf('EXW') >= 0 || _im.indexOf('C&F') >= 0) ? '√' : ''; }
-      if (spec === 'blTypeMark') { var _bm = String(data.blType || ''); return (_bm.indexOf('电放') >= 0 || _bm.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
+      /* AIT 勾选区：贸易条款三列 F=FOB/G=EX-WORK/H=C&F（样张√在G53），电放两列 F=YES/G=NO（样张√在F57）。
+         preset 按「√落在对应列」设计：每个候选格独立键，只有命中该项才返回 √，其余留空。 */
+      if (spec === 'incotermsFobMark') { var _if = String(data.incoterms || '').toUpperCase(); return (_if.indexOf('FOB') >= 0 && _if.indexOf('EXW') < 0) ? '√' : ''; }
+      if (spec === 'incotermsExwMark') { var _ie = String(data.incoterms || '').toUpperCase(); return (_ie.indexOf('EXW') >= 0 || _ie.indexOf('EX-WORK') >= 0) ? '√' : ''; }
+      if (spec === 'incotermsCFMark') { var _ic = String(data.incoterms || '').toUpperCase(); return (_ic.indexOf('C&F') >= 0 || _ic.indexOf('CFR') >= 0) ? '√' : ''; }
+      if (spec === 'blTelexYesMark') { var _by = String(data.blType || ''); return (_by.indexOf('电放') >= 0 || _by.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
+      if (spec === 'blTelexNoMark') { var _bn = String(data.blType || ''); return !(_bn.indexOf('电放') >= 0 || _bn.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
       if (spec === 'entrustPickup') return String(data.entrustPickup || '');
       // v1.7.4：HARVEST 货物属性（此前 valOf 缺分支导致选中值从未写入模板）
       if (spec === 'cargoNature') return String(data.cargoNature || '');
