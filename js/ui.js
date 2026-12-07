@@ -7081,11 +7081,12 @@
 
 
 
-        '<div><label class="req">起运港 POL</label><input id="bw-pol" value="' + esc(m.pol || 'SHENZHEN, CHINA') + '"></div>' +
+        /* v1.9.19：红框字段统一「非必填 + 默认为空」（海运/空运通用） */
+        '<div><label>起运港 POL</label><input id="bw-pol" value="' + esc(m.pol || '') + '" placeholder="选填"></div>' +
 
 
 
-        '<div><label class="req">目的港 POD</label><input id="bw-pod" value="' + esc(m.pod || '') + '"></div>' +
+        '<div><label>目的港 POD</label><input id="bw-pod" value="' + esc(m.pod || '') + '" placeholder="选填"></div>' +
 
 
 
@@ -7097,19 +7098,19 @@
 
 
 
-        '<div><label>柜型</label><select id="bw-ctype"><option value="">LCL散货</option>' + ['20GP', '40GP', '40HQ', '45HQ'].map(function (c) { return '<option' + (m.containerType === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
+        '<div><label>柜型</label><select id="bw-ctype"><option value=""' + (!m.containerType ? ' selected' : '') + '>（选填）</option><option value=""' + (m.containerType === 'LCL散货' ? ' selected' : '') + '>LCL散货</option>' + ['20GP', '40GP', '40HQ', '45HQ'].map(function (c) { return '<option' + (m.containerType === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
 
 
 
-        '<div><label>柜量</label><input id="bw-cqty" type="number" value="' + esc(m.containerQty || '1') + '"></div>' +
+        '<div><label>柜量</label><input id="bw-cqty" type="number" value="' + esc(m.containerQty || '') + '" placeholder="选填"></div>' +
 
 
 
-        '<div><label>贸易条款</label><select id="bw-inco">' + INCOTERMS.map(function (t) { return '<option' + (m.incoterms === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+        '<div><label>贸易条款</label><select id="bw-inco"><option value=""' + (!m.incoterms ? ' selected' : '') + '>（选填）</option>' + INCOTERMS.map(function (t) { return '<option' + (m.incoterms === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
 
 
 
-        '<div><label class="req">运费条款</label><select id="bw-freight"><option' + (m.freightTerms === 'FREIGHT PREPAID' ? ' selected' : '') + '>FREIGHT PREPAID</option><option' + (m.freightTerms === 'FREIGHT COLLECT' ? ' selected' : '') + '>FREIGHT COLLECT</option></select></div>' +
+        '<div><label>运费条款</label><select id="bw-freight"><option value=""' + (!m.freightTerms ? ' selected' : '') + '>（选填）</option><option' + (m.freightTerms === 'FREIGHT PREPAID' ? ' selected' : '') + '>FREIGHT PREPAID</option><option' + (m.freightTerms === 'FREIGHT COLLECT' ? ' selected' : '') + '>FREIGHT COLLECT</option></select></div>' +
 
 
 
@@ -7229,9 +7230,7 @@
         var _reqMiss = [];
         if (!val('bw-shipper-q')) _reqMiss.push('SHIPPER 托运人'); // v1.6.95：组合框改造后读新输入框（旧下拉已删除，必填校验漏改导致已填仍报错）
         if (!val('bw-consignee-q')) _reqMiss.push('CONSIGNEE 收货人');
-        if ((!_cm || _cm.pol) && !val('bw-pol')) _reqMiss.push('起运港 POL');
-        if ((!_cm || _cm.pod) && !val('bw-pod')) _reqMiss.push('目的港 POD');
-        if (!val('bw-freight')) _reqMiss.push('运费条款');
+        /* v1.9.19：红框字段（起运港 POL/目的港 POD/运费条款）统一非必填——海运/空运/所有模板一致，不再校验 */
         if (_reqMiss.length) { toast('必填项未填写：' + _reqMiss.join('、'), 'err'); return; }
 
 
