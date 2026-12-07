@@ -621,6 +621,19 @@
         }
       }
 
+      /* C) v1.9.27 导出链路自证标记：写进 docProps/core.xml 的 <cp:keywords>（不影响单证内容，
+           便于事后核对「这单是哪版引擎导出的 / carrier 是什么 / 勾了几个框」——
+           v1.9.26 用户导出件里 18 个框一个没勾，需能自证浏览器加载的是不是新版 zip_post）。 */
+      try {
+        var _ckE = await readEntry(E, 'docProps/core.xml');
+        if (_ckE !== null && _ckE !== undefined && _ckE.indexOf('</cp:coreProperties>') >= 0) {
+          var _tag = 'tdm-zippost:v1.9.27;carrier=' + String((ctrlData && ctrlData.carrier) || '') +
+                     ';ticked=' + (rep.ticked || 0) + ';parts=' + (rep.parts || 0) + ';ctrl=' + (rep.ctrl || 0);
+          setText(E, 'docProps/core.xml', _ckE.replace('</cp:coreProperties>', '<cp:keywords>' + _tag + '</cp:keywords></cp:coreProperties>'));
+          rep.tag = _tag;
+        }
+      } catch (eK) {}
+
       E.__report = rep;
       return await rezip(E, codec);
     } catch (e) {
