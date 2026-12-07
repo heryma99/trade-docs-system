@@ -793,6 +793,8 @@
       blType: meta.blType || '',
       /* v1.9.23 AIT 新增数据键（return 键 + valOf 分支两处同步，红线）：hasBattery → 是否含电池 */
       hasBattery: meta.hasBattery || '',
+      /* v1.9.25 RXO 报关问询三项（return 键 + valOf 分支两处同步，红线） */
+      hasWoodPack: meta.hasWoodPack || '', hasCustomsDocs: meta.hasCustomsDocs || '',
       /* v1.9.17 COH 新增数据键（return 键 + valOf 分支两处同步，红线） */
       cohUnNo: meta.cohUnNo || '', cohTaxTitle: meta.cohTaxTitle || '',
       cohPickupPlace: meta.cohPickupPlace || '', cohBlType: meta.cohBlType || '',
@@ -1039,11 +1041,31 @@
       E23: 'nameCn@1', F23: 'nameCn@2', E24: 'nameEn@1', F24: 'nameEn@2',
       G24: 'gw', H23: 'volume', E25: 'hsCode', F25: 'hsCode'
     } },
-    { name: 'RXO', mode: 'air', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }, { key: 'flight', label: '航班号', type: 'text' }], cells: {
-      A32: 'marks',
-      A3: 'shipper', A10: 'consignee@lines', C33: 'boxCount', D33: 'nameEn@line', D41: 'nameCn@line',
-      B7: 'shipperTel', F32: 'gw', G32: 'volume', B42: 'hsCode6', C41: 'crd'
-    } },
+    { name: 'RXO', mode: 'air', extraFields: [
+      { key: 'crd', label: '货好日期 CRD', type: 'date' },
+      { key: 'flight', label: '航班号', type: 'text' },
+      /* v1.9.25：RXO 表单自带三个报关问询项（值格 D44:E44 / D45:E45 / D46:E46），此前系统完全不填 */
+      { key: 'hasWoodPack', label: '是否含原木包装', type: 'select', options: ['否', '是'], def: '否' },
+      { key: 'hasBattery', label: '是否含电池', type: 'select', options: ['否', '是'], def: '否' },
+      { key: 'hasCustomsDocs', label: '有无报关资料', type: 'select', options: ['有', '无'], def: '有' }
+    ], cells: {
+      /* v1.9.25 修正（地面真值 rxo_diff.json normal/sample 双证：已填原版 A3=公司名、A4=地址分两格）：
+         原 A3:'shipper' 会把「公司名\n地址」拼进 A3:D3 合并格 → 行高不够第二行溢出压到 R4（信息错位）。 */
+      A3: 'shipperName', A4: 'shipperAddr',
+      A10: 'consignee@lines',
+      B7: 'shipperTel', B8: 'shipperContact',
+      /* v1.9.25 新增接线：起运机场 A25:B25 / 目的地机场 A27:B27（From/To (Departure/Destination Airport) 下方值格）；
+         C27=最终目的地 / F14=S/O No. 键已存在但页面步骤3 暂无对应输入框，先接上（值为空则不写）。 */
+      A25: 'pol', A27: 'pod', C27: 'finalDest', F14: 'soNo',
+      A32: 'marks', F32: 'gw', G32: 'volume', C33: 'boxCount', D33: 'nameEn@line', D41: 'nameCn@line',
+      B42: 'hsCode6', C41: 'crd',
+      D44: 'hasWoodPackText', D45: 'hasBatteryText', D46: 'hasCustomsDocsText'
+    },
+    /* v1.9.25 noFill：RXO 一直裸奔（无 preset 保护），通用标签填充把 A2「Shipper (Name and Address)」
+       当标签 → fallback 写右侧第一个空格 E2 → RXO logo 区 E2:G4 被写入发货人（9 格污染）；
+       fillHeaderByLabels PASS1 值区清理又把 E9:G9 的 RXO 深圳分公司地址清空。
+       noFill：①A2 从 labelMap 剔除（阻断 fallback）②E2/E9 按模板原值回滚。 */
+    noFill: ['A2', 'E2', 'E9'] },
     { name: 'HARVEST', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
       A2: 'shipper@lines', A4: 'shipperTel', A10: 'consignee@lines',
       B18: 'flight', I36: 'cargoNature',
@@ -1689,7 +1711,11 @@
            括号与定宽留白由 writer 侧 _setParenValue 处理）；无品牌返回 '' → writer 抹掉模板样张残留「（ JW PEI ）」。
          ⑤hasBatteryMark：是否含电池 → 值格 I28，纯文字「否」/「是」。 */
       if (spec === 'brandShortParen') return { __parenText: String(data.brandShort || '').trim() };
-      if (spec === 'hasBatteryMark') {
+      /* v1.9.25 RXO 报关问询三项（纯文字，无括号版式）：
+         hasWoodPackText 是否含原木包装 / hasBatteryText 是否含电池 / hasCustomsDocsText 有无报关资料 */
+      if (spec === 'hasWoodPackText') return String(data.hasWoodPack || '').trim();
+      if (spec === 'hasBatteryText') return String(data.hasBattery || '').trim();
+      if (spec === 'hasCustomsDocsText') return String(data.hasCustomsDocs || '').trim();      if (spec === 'hasBatteryMark') {
         var _hb = String(data.hasBattery || '').trim();
         // 未指定 → 保留模板默认（样张「否」），不清空（避免产生「删除格」）；
         // 已指定 → 写「否」/「是」

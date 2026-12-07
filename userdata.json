@@ -1700,9 +1700,9 @@
         "carrier": "RXO",
         "status": "active",
         "isSeed": false,
-        "updatedAt": 1794549301177,
+        "updatedAt": 1796649803240,
         "filePath": "templates/tpl_booking_rxoair.xlsx",
-        "fileSize": 18844,
+        "fileSize": 18831,
         "fileName": "RXO AIR BOOKING FORM-RXO.xlsx",
         "mapping": {
           "required": [],
