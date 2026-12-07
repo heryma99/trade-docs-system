@@ -1162,16 +1162,39 @@
       J78: 'orderNos'
     } },
     /* v1.9.20 AIT爱意特海运BKG 接入自动生成（消灭「下载填写」）：模板样张已清，坐标均按锚点格校准。
-       明细行 E43-F45 用 @line 逐行展开；A20/A29 地址在标签格同格（模板结构如此）故写整格。 */
-    { name: 'AIT爱意特', mode: 'sea', cells: {
-      C8: 'shipperName', C10: 'shipperAddr', C14: 'shipperTel', A15: 'shipperContact',
+       明细行 E43-F45 用 @line 逐行展开；A20/A29 地址在标签格同格（模板结构如此）故写整格。
+       v1.9.22（真实订单 HTL2147747 跑单复核修正，证据 ait_real_order_run.js / ait_full_diff.js）：
+         ①C14 是标签格「TEL :」→ 电话值改写 D14（已填原版 D14='15112705750'）
+         ②C34 是标签格「PORT OF LOADING (出货港)」→ POL 值改写 E34（框 C34:E34，值在标签右 2 列，同 A38→C38 规律）
+         ③A36 是标签格「PORT OF DISCHARGE : (目的港)」→ POD 值改写 C36（框 A36:E36，同 A38→C38 规律）
+         ④F31 是标签格「CFS/CFS ( 散货 ) : (」→ 不再写值（体积走 J43，与已填原版一致；散货体积应写 G31）
+         ⑤I33 是标签格「CONSOLIDATION」→ PO 号改为追加进 F33 合并格「PO NO.:(如有请务必提供）」（不覆盖提示文字）
+         ⑥noFill 屏蔽通用标签填充对 AIT 的误写/误清（B7/B8/B10/B13/B16/B19/B22/B25 误写、F7/F13/F23/F25 误清）
+         ⑦F24/F25/H24/H25 拖车/报关勾选按 entrustPickup/entrustCustoms 动态（未指定保留模板默认） */
+    { name: 'AIT爱意特', mode: 'sea',
+      /* v1.9.22（用户拍板）：AIT 步骤3 增加「是否需要安排拖车 / 是否委托报关」两个字段，
+         驱动 F24/F25（拖车 YES/NO）与 H24/H25（报关 YES/NO）的 √ 位置；默认值与已填原版一致（都是 YES）。 */
+      extraFields: [
+        { key: 'entrustCustoms', label: '是否委托报关', type: 'select', options: ['委托报关', '自行报关'], def: '委托报关' },
+        { key: 'entrustPickup', label: '是否需要安排拖车', type: 'select', options: ['是', '否'], def: '是' }
+      ],
+      noFill: ['F7', 'F13', 'F23', 'F25', 'B7', 'B8', 'B10', 'B13', 'B16', 'B19', 'B22', 'B25',
+               'A8', 'A10', 'A13', 'A17', 'A19', 'A22', 'A26', 'A28', 'A31'],
+      cells: {
+      C8: 'shipperName', C10: 'shipperAddr', D14: 'shipperTel', A15: 'shipperContact',
       C17: 'consigneeName', A20: 'consigneeAddr',
       C26: 'notifyName', A29: 'notifyAddr',
-      C34: 'pol', A36: 'pod', C38: 'pod',
-      F30: 'containerTypeMark', F31: 'volumeNum',
-      I33: 'orderNos', J78: 'orderNos',
-      E43: 'nameCn@line', F43: 'nameEn@line', C44: 'boxCountNum', D44: 'cohCtnsUnit', I43: 'gwNum', J43: 'volumeNum',
-      H49: 'hsCode6', A45: 'marks',
+      E34: 'pol', C36: 'pod', C38: 'pod',
+      F30: 'containerTypeMark', G31: 'cfsCbm', J78: 'orderNos',
+      F33: 'orderNos@append',
+      E43: 'nameCn@1', F43: 'nameEn@1',
+      E44: 'nameCn@2', F44: 'nameEn@2',
+      E45: 'nameCn@3', F45: 'nameEn@3',
+      E46: 'nameCn@4', F46: 'nameEn@4',
+      E47: 'nameCn@5', F47: 'nameEn@5',
+      C44: 'boxCountNum', D44: 'cohCtnsUnit', I43: 'gwNum', J43: 'volumeNum',
+      H49: 'hsCode6Multi', A45: 'marks',
+      F24: 'cbPickupYes', F25: 'cbPickupNo', H24: 'cbCustomsYes', H25: 'cbCustomsNo',
       /* 勾选区按列独立：F53=FOB / G53=EX-WORK / H53=C&F；F57=电放YES / G57=电放NO */
       F53: 'incotermsFobMark', G53: 'incotermsExwMark', H53: 'incotermsCFMark',
       F57: 'blTelexYesMark', G57: 'blTelexNoMark'
@@ -1259,6 +1282,66 @@
     n = Number(n) || 0;
     var s = n.toFixed(maxDec).replace(/\.?0+$/, '');
     return s === '' ? '0' : s;
+  }
+
+  /* v1.9.22（AIT 真单复核）：把内容【追加】到既有格文本之后，保留原有 richText 格式。
+     用途：PO 号追加进模板自带「PO NO.:(如有请务必提供）」提示行，不覆盖提示文字。 */
+  function _appendToCell(cell, extra) {
+    var v = cell.value;
+    var runs = null;
+    if (v && v.richText) runs = v.richText.map(function (r) { return { text: r.text, font: r.font }; });
+    else if (v !== null && v !== undefined && String(v) !== '') runs = [{ text: String(v) }];
+    if (!runs || !runs.length) return false;
+    runs.push({ text: ' ' + extra });
+    cell.value = { richText: runs };
+    return true;
+  }
+
+  /* v1.9.22（AIT 真单复核）：模板勾选位（形如「YES (   √   )」「NO  (      )」）的 √ 移动。
+     mark=true → 在括号内插入 √；mark=false → 抹掉已有 √（保留字体/其它 run）。
+     拖车 F24/F25、报关 H24/H25 用；贸易条款 F53/G53/H53 与电放 F57/G57 仍用「按列独立 spec」实现。 */
+  function _setCbMark(cell, mark) {
+    var v = cell.value;
+    var runs = null;
+    if (v && v.richText) runs = v.richText.map(function (r) { return { text: r.text, font: r.font }; });
+    else if (v !== null && v !== undefined && String(v) !== '') runs = [{ text: String(v) }];
+    if (!runs || !runs.length) return false;
+    var idx = -1;
+    for (var i = 0; i < runs.length; i++) { if (String(runs[i].text).indexOf('√') >= 0) { idx = i; break; } }
+    if (mark) {
+      if (idx >= 0) return false;              // 已有 √ → 不动
+      var full = runs.map(function (r) { return r.text; }).join('');
+      var m = full.match(/\(([^()]*)\)/);
+      if (!m) return false;
+      var inner = m[1];
+      // √ 置于括号内容正中（与模板样张「YES (   √   )」观感一致）
+      var pad = Math.max(0, Math.floor((inner.length - 1) / 2));
+      var leftPad = ' '.repeat(pad);
+      var rightPad = ' '.repeat(Math.max(0, inner.length - pad - 1));
+      var pos = m.index + 1;
+      var acc = 0, ins = -1;
+      for (var j = 0; j < runs.length; j++) {
+        var len = String(runs[j].text).length;
+        if (acc + len > pos) { ins = j; break; }
+        acc += len;
+      }
+      if (ins < 0) ins = runs.length - 1;
+      var head = String(runs[ins].text).slice(0, pos - acc);
+      var tail = String(runs[ins].text).slice(pos - acc);
+      var rebuilt = runs.slice(0, ins);
+      if (head) rebuilt.push({ text: head, font: runs[ins].font });
+      if (leftPad) rebuilt.push({ text: leftPad, font: runs[ins].font });
+      rebuilt.push({ text: '√', font: { bold: true, family: 2, size: 10, name: 'Arial' } });
+      if (rightPad) rebuilt.push({ text: rightPad, font: runs[ins].font });
+      if (tail) rebuilt.push({ text: tail, font: runs[ins].font });
+      rebuilt = rebuilt.concat(runs.slice(ins + 1));
+      cell.value = { richText: rebuilt };
+      return true;
+    }
+    if (idx < 0) return false;
+    runs[idx] = { text: String(runs[idx].text).replace(/√/, ' '), font: runs[idx].font };
+    cell.value = { richText: runs };
+    return true;
   }
 
   function _writeBookingFormPreset(ws, preset, data) {
@@ -1505,6 +1588,36 @@
       if (spec === 'incotermsCFMark') { var _ic = String(data.incoterms || '').toUpperCase(); return (_ic.indexOf('C&F') >= 0 || _ic.indexOf('CFR') >= 0) ? '√' : ''; }
       if (spec === 'blTelexYesMark') { var _by = String(data.blType || ''); return (_by.indexOf('电放') >= 0 || _by.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
       if (spec === 'blTelexNoMark') { var _bn = String(data.blType || ''); return !(_bn.indexOf('电放') >= 0 || _bn.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
+      /* v1.9.22 AIT 真单复核新增键（return 键 + valOf 分支两处同步，红线）：
+         ①hsCode6Multi：混装货票一个格写不下多个 HS → 去重后 ' / ' 连接（如 420222 / 640419）
+         ②orderNos@append：PO 号追加进模板自带提示行（writer 侧做追加，不覆盖提示文字）
+         ③cbPickupYes/cbPickupNo/cbCustomsYes/cbCustomsNo：拖车/报关勾选位，mark=null 表示未指定→保留模板默认 */
+      if (spec === 'hsCode6Multi') {
+        var _hsA = [];
+        (items || []).forEach(function (it) {
+          var _h = String(it.hsCode || '').trim();
+          if (!_h) return;
+          var _s6 = _h.slice(0, 6);
+          if (_hsA.indexOf(_s6) < 0) _hsA.push(_s6);
+        });
+        return _hsA.join(' / ');
+      }
+      if (spec === 'orderNos@append') return String(data.orderNos || '');
+      /* v1.9.22 AIT：CFS/CFS（散货）行的 cbm 值——写 G31（「F31: CFS/CFS ( 散货 ) : (」是标签格不能写）。
+         仅散货(LCL)时写；整箱不写（体积走明细表 J43，与已填原版一致）。 */
+      if (spec === 'cfsCbm') {
+        var _ctv = String(data.containerType || '').toUpperCase();
+        if (_ctv.indexOf('LCL') < 0) return '';
+        var _vv3 = Number(totals.volume) || 0;
+        return _vv3 > 0 ? _formNum(_vv3, 4) : '';
+      }
+      if (spec === 'cbPickupYes' || spec === 'cbPickupNo' || spec === 'cbCustomsYes' || spec === 'cbCustomsNo') {
+        var _cRaw = '', _isYes = false;
+        if (spec.indexOf('Pickup') > 0) { _cRaw = String(data.entrustPickup || '').trim(); _isYes = (_cRaw === '是'); }
+        else { _cRaw = String(data.entrustCustoms || '').trim(); _isYes = (_cRaw.indexOf('委托') >= 0); }
+        if (!_cRaw) return { __cb: { mark: null } };   // 未指定 → 保留模板默认勾选
+        return { __cb: { mark: ((spec.slice(-3) === 'Yes') ? _isYes : !_isYes) } };
+      }
       if (spec === 'entrustPickup') return String(data.entrustPickup || '');
       // v1.7.4：HARVEST 货物属性（此前 valOf 缺分支导致选中值从未写入模板）
       if (spec === 'cargoNature') return String(data.cargoNature || '');
@@ -1626,6 +1739,12 @@
     Object.keys(preset.cells).forEach(function (addr) {
       var spec = preset.cells[addr];
       var v = valOf(spec);
+      /* v1.9.22 AIT 勾选位（拖车 F24/F25、报关 H24/H25）：mark=null 保留模板默认，不动 */
+      if (v && v.__cb !== undefined) {
+        if (v.__cb.mark === null) return;
+        _setCbMark(ws.getCell(addr), v.__cb.mark);
+        return;
+      }
       if (v === '' || v == null) {
         // v1.6.79 收发通知人分格字段：未选时也要写空串清掉模板残留（JW PEI 等）
         if (!PARTY_CLEAR.test(spec)) return;
@@ -1649,6 +1768,12 @@
         //   故值非空时直接覆盖（其他机制可能已写入「品名+HS」等近似值，以 preset 为准）；
         //   preset 值为空时不写（保留模板原样/其他机制输出）。
         var cell = ws.getCell(addr);
+        // v1.9.22：@append 语义——把值追加到既有格文本之后（保留提示文字，如 AIT 的 PO NO 行）
+        if (String(spec).slice(-7) === '@append') {
+          if (!v) return;
+          _appendToCell(cell, String(v));
+          return;
+        }
         cell.value = v;
         if (String(v).indexOf('\n') >= 0) {
           cell.alignment = Object.assign({}, cell.alignment || {}, { wrapText: true });
@@ -3220,6 +3345,9 @@
     // v1.6.87：原始文本值快照（noFill 格误写恢复用——fillHeaderByLabels 会把含「发货人」字样的
     //   说明格误识别为 party 值格，需按快照回滚，随后 preset 阶段写入正确值）。
     var origValues = {};
+    // v1.9.22：同时快照原始值对象（richText），noFill 回滚时可还原字体/下划线等格式，
+    //   避免把模板说明行（如 F7「AIT SZ」粗体下划线）拍平成纯文本。
+    var origRawValues = {};
     try {
       ws.eachRow({ includeEmpty: true }, function (row, rn) {
         row.eachCell({ includeEmpty: true }, function (cell, cn) {
@@ -3227,6 +3355,7 @@
           if (v == null) return;
           var txt = (v && v.richText) ? v.richText.map(function (t) { return t.text; }).join('') : String(v);
           if (txt !== '') origValues[rn + ':' + cn] = txt;
+          if (v && v.richText) origRawValues[rn + ':' + cn] = v;
         });
       });
     } catch (e) {}
@@ -3697,7 +3826,11 @@
         for (var ii = 0; ii < mm[1].length; ii++) cn = cn * 26 + (mm[1].charCodeAt(ii) - 64);
         var rn = Number(mm[2]);
         var orig = origValues[rn + ':' + cn];
-        if (orig != null) ws.getCell(rn, cn).value = orig;
+        var raw = origRawValues[rn + ':' + cn];
+        if (raw && raw.richText) {
+          // v1.9.22：richText 原始格式一并还原（保留粗体/下划线等模板格式）
+          ws.getCell(rn, cn).value = { richText: raw.richText.map(function (t) { return { text: t.text, font: t.font }; }) };
+        } else if (orig != null) ws.getCell(rn, cn).value = orig;
         else ws.getCell(rn, cn).value = null;
       });
     }
