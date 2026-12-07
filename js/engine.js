@@ -1275,7 +1275,34 @@
           B6: 'shipperName', B8: 'shipperAddr', D9: 'shipperTel'
         } }
       }
-    }
+    },
+    /* v1.9.24（AWOT 导出被质检拦截 B23「总箱/托数」表头被「N/M」覆盖）：
+       AWOT/SANCO/华纳 三家是【占位符式】模板（v1.9.0 接入时只做了 {{...}} 映射），
+       从未挂 preset → 通用标签填充机制（fillHeaderByLabels 的值区清理 + fillByFieldLabels 的
+       fallback「标签右侧第一格」写入）长期误伤：
+         AWOT  ：B23 表头「总箱/托数」被唛头覆盖；A22/B22/F22 英文表头被清空；
+                 E8:G8 公司网址、E15:G15 运费方式、F16/E19/E20 标签被清空；
+                 体积/毛重被错写进 F24/G24/H23（正确位置是 F25/G25 占位符）。
+         SANCO ：E26:F26 的「*7)EXW条款时…」说明文字被品名汇总覆盖；F11「电 话：」被清空。
+         华纳  ：E8:H8 公司抬头、A21「Pre-Carriage By(头程运输):」、C9「FAX:」被清空。
+       处理：三家各加一个 preset，用 noFill 保护这些格（noFill ①把标签格从 labelMap 剔除，
+       阻止 fallback 误写 ②填充后按模板原值回滚）。★ noFill 清单里绝不能含占位符格
+       ——占位符替换发生在 noFill 回滚【之前】，含占位符会把 {{...}} 还原回模板。
+       AWOT 另补 A24=唛头值格（英文表头 A22=MARKS OR NUMBERS / 中文表头 A23=唛头 → 值格 A24；
+       mapping_awot.json 从未映射过 marks，所以唛头一直是缺的）。 */
+    { name: 'AWOT', mode: 'air', cells: {
+      A24: 'marks'
+    }, noFill: [
+      'E8', 'E15', 'F15', 'G15', 'F16', 'E19', 'E20',
+      'A22', 'B22', 'F22', 'A23', 'B23', 'C23', 'F23', 'G23',
+      'F24', 'G24', 'H23'
+    ] },
+    { name: 'SANCO', mode: 'air', cells: {}, noFill: [
+      'F11', 'E26'
+    ] },
+    { name: '华纳', mode: 'air', cells: {}, noFill: [
+      'E8', 'C9', 'A21'
+    ] }
   ];
 
   function _matchBookingFormPreset(ws, carrier) {
