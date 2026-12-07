@@ -1161,6 +1161,19 @@
       L33: 'entrustCustoms', L35: 'cohTruck', J38: 'cohPickupPlace', K41: 'cohBlType',
       J78: 'orderNos'
     } },
+    /* v1.9.20 AIT爱意特海运BKG 接入自动生成（消灭「下载填写」）：模板样张已清，坐标均按锚点格校准。
+       明细行 E43-F45 用 @line 逐行展开；A20/A29 地址在标签格同格（模板结构如此）故写整格。 */
+    { name: 'AIT爱意特', mode: 'sea', cells: {
+      C8: 'shipperName', C10: 'shipperAddr', C14: 'shipperTel', A15: 'shipperContact',
+      C17: 'consigneeName', A20: 'consigneeAddr',
+      C26: 'notifyName', A29: 'notifyAddr',
+      C34: 'pol', A36: 'pod', C38: 'pod',
+      F30: 'containerTypeMark', F31: 'volumeNum',
+      I33: 'orderNos', J78: 'orderNos',
+      E43: 'nameCn@line', F43: 'nameEn@line', C44: 'boxCountNum', I43: 'gwNum', J43: 'volumeNum',
+      H49: 'hsCode6', A45: 'marks',
+      G53: 'incotermsMark', F57: 'blTypeMark'
+    } },
     { name: 'WELLFAST', mode: 'sea', cells: {
       C8: 'shipper', C17: 'consignee', C32: 'pol', C35: 'pod', D39: 'marks', C57: 'remark',
       K42: 'boxCountNum', W42: 'nameBi'
@@ -1470,6 +1483,20 @@
       if (spec === 'cohTruck') return String(data.entrustPickup || '') ? '委托拖车' : '';
       if (spec === 'cohPickupPlace') return String(data.cohPickupPlace || '');
       if (spec === 'cohBlType') return String(data.cohBlType || '');
+      /* v1.9.20 AIT 勾选框/联系人键（return 键 + valOf 两处同步） */
+      if (spec === 'shipperContact') { var _sc = (data.shipper || {}).contact || ''; return _sc ? 'ATTN :' + _sc : 'ATTN :'; }
+      /* AIT F30 模板原文「CY/CY(整箱): ( ) 20' / ( ) 40' / ( ) 40'HQ」→ 按柜型在对应括号打 √（拍板：勾选框动态） */
+      if (spec === 'containerTypeMark') {
+        var _ctm = String(data.containerType || '').toUpperCase();
+        if (!_ctm) return '';
+        var _base = 'CY/CY( 整箱 ) : ';
+        if (_ctm.indexOf('40HQ') >= 0 || _ctm.indexOf("40'HQ") >= 0) return _base + '(       ) 20\' / (       ) 40\' / (   √   ) 40\'HQ';
+        if (_ctm.indexOf('40GP') >= 0 || _ctm.indexOf("40'") >= 0) return _base + '(       ) 20\' / (   √   ) 40\' / (       ) 40\'HQ';
+        if (_ctm.indexOf('20GP') >= 0 || _ctm.indexOf("20'") >= 0) return _base + '(   √   ) 20\' / (       ) 40\' / (       ) 40\'HQ';
+        return '';
+      }
+      if (spec === 'incotermsMark') { var _im = String(data.incoterms || '').toUpperCase(); return (_im.indexOf('FOB') >= 0 || _im.indexOf('EXW') >= 0 || _im.indexOf('C&F') >= 0) ? '√' : ''; }
+      if (spec === 'blTypeMark') { var _bm = String(data.blType || ''); return (_bm.indexOf('电放') >= 0 || _bm.toUpperCase().indexOf('TELEX') >= 0) ? '√' : ''; }
       if (spec === 'entrustPickup') return String(data.entrustPickup || '');
       // v1.7.4：HARVEST 货物属性（此前 valOf 缺分支导致选中值从未写入模板）
       if (spec === 'cargoNature') return String(data.cargoNature || '');
