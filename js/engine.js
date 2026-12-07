@@ -791,6 +791,8 @@
       specialCargo: meta.specialCargo || '',
       shipMode: meta.shipMode || '',
       blType: meta.blType || '',
+      /* v1.9.23 AIT 新增数据键（return 键 + valOf 分支两处同步，红线）：hasBattery → 是否含电池 */
+      hasBattery: meta.hasBattery || '',
       /* v1.9.17 COH 新增数据键（return 键 + valOf 分支两处同步，红线） */
       cohUnNo: meta.cohUnNo || '', cohTaxTitle: meta.cohTaxTitle || '',
       cohPickupPlace: meta.cohPickupPlace || '', cohBlType: meta.cohBlType || '',
@@ -1174,9 +1176,19 @@
     { name: 'AIT爱意特', mode: 'sea',
       /* v1.9.22（用户拍板）：AIT 步骤3 增加「是否需要安排拖车 / 是否委托报关」两个字段，
          驱动 F24/F25（拖车 YES/NO）与 H24/H25（报关 YES/NO）的 √ 位置；默认值与已填原版一致（都是 YES）。 */
+      /* v1.9.23（用户拍板「1 全补」）：再补 3 个字段 + 修 1 个缺口
+         ①blType 提单方式 —— AIT 表单 E56/F56/G56「提单是否电放」+ F57/G57 勾选位，
+           但步骤3 原本【没有】提单方式字段（其他模板如 RHENUS 有）→ 页面上永远只能出正本。
+           选项值用 '正本提单'/'电放提单'，命中引擎既有 blTelexYesMark（电放→F57√）/ blTelexNoMark（非电放→G57√）。
+         ②crd 货好日期 —— 写 E48 右侧值格 F48（id=bw-x-crd，ui.js 订舱向导已硬编码收集 crd）。
+         ③hasBattery 是否含电池 —— 写 I28（值格），格式沿用已填原版「（ 否 ）」。
+           产品品牌 I26 不做字段：直接由主数据 brand 自动带（brandShortParen），避免人工填错引发报关事故。 */
       extraFields: [
         { key: 'entrustCustoms', label: '是否委托报关', type: 'select', options: ['委托报关', '自行报关'], def: '委托报关' },
-        { key: 'entrustPickup', label: '是否需要安排拖车', type: 'select', options: ['是', '否'], def: '是' }
+        { key: 'entrustPickup', label: '是否需要安排拖车', type: 'select', options: ['是', '否'], def: '是' },
+        { key: 'blType', label: '提单方式', type: 'select', options: ['正本提单', '电放提单'], def: '正本提单' },
+        { key: 'crd', label: '货好日期 CRD', type: 'date' },
+        { key: 'hasBattery', label: '是否含电池', type: 'select', options: ['否', '是'], def: '否' }
       ],
       noFill: ['F7', 'F13', 'F23', 'F25', 'B7', 'B8', 'B10', 'B13', 'B16', 'B19', 'B22', 'B25',
                'A8', 'A10', 'A13', 'A17', 'A19', 'A22', 'A26', 'A28', 'A31'],
@@ -1185,7 +1197,7 @@
       C17: 'consigneeName', A20: 'consigneeAddr',
       C26: 'notifyName', A29: 'notifyAddr',
       E34: 'pol', C36: 'pod', C38: 'pod',
-      F30: 'containerTypeMark', G31: 'cfsCbm', J78: 'orderNos',
+      F30: 'containerTypeMark', G31: 'cfsCbm',
       F33: 'orderNos@append',
       E43: 'nameCn@1', F43: 'nameEn@1',
       E44: 'nameCn@2', F44: 'nameEn@2',
@@ -1197,7 +1209,15 @@
       F24: 'cbPickupYes', F25: 'cbPickupNo', H24: 'cbCustomsYes', H25: 'cbCustomsNo',
       /* 勾选区按列独立：F53=FOB / G53=EX-WORK / H53=C&F；F57=电放YES / G57=电放NO */
       F53: 'incotermsFobMark', G53: 'incotermsExwMark', H53: 'incotermsCFMark',
-      F57: 'blTelexYesMark', G57: 'blTelexNoMark'
+      F57: 'blTelexYesMark', G57: 'blTelexNoMark',
+      /* v1.9.23（用户拍板「1 全补」）：补齐表单明有但系统未填的 5 个栏位
+         —— 坐标全部经「已填原版 + 边框/列宽取证」双证：
+         F48 = CARGO READY DATE 值格（E48 是标签，有 left:medium 边框）
+         B34 = OCEAN VSL/VOY NO 值格（A34 是标签；A34:B34 带 medium 框，B34 为值格）
+         I26 = 产品品牌值格（H26 是标签）；I28 = 是否含电池值格（H28 是标签）
+         ★ J78 已删除：模板 dimension 仅 A1:J73，第 70-85 行全空，属从 COH 版式复制的
+           PO# 残留坐标，越界写入会撑开工作表 dimension / 打印多一页（PO 已有 F33 落位） */
+      F48: 'crd', B34: 'vessel', I26: 'brandShortParen', I28: 'hasBatteryMark'
     } },
     { name: 'WELLFAST', mode: 'sea', cells: {
       C8: 'shipper', C17: 'consignee', C32: 'pol', C35: 'pod', D39: 'marks', C57: 'remark',
@@ -1314,33 +1334,67 @@
       var m = full.match(/\(([^()]*)\)/);
       if (!m) return false;
       var inner = m[1];
-      // √ 置于括号内容正中（与模板样张「YES (   √   )」观感一致）
+      // v1.9.23 修复：原实现把 tail 从 '(' 之后开始切 → 原括号内空白被【重复一遍】（F25 尾部多 10 空格）。
+      // 正确做法：head=到 '(' 为止（含左填充），tail=从 ')' 开始（含右填充），原 inner 整体丢弃。
+      var openPos = m.index, closePos = m.index + m[0].length - 1;
       var pad = Math.max(0, Math.floor((inner.length - 1) / 2));
       var leftPad = ' '.repeat(pad);
       var rightPad = ' '.repeat(Math.max(0, inner.length - pad - 1));
-      var pos = m.index + 1;
-      var acc = 0, ins = -1;
-      for (var j = 0; j < runs.length; j++) {
-        var len = String(runs[j].text).length;
-        if (acc + len > pos) { ins = j; break; }
-        acc += len;
-      }
-      if (ins < 0) ins = runs.length - 1;
-      var head = String(runs[ins].text).slice(0, pos - acc);
-      var tail = String(runs[ins].text).slice(pos - acc);
-      var rebuilt = runs.slice(0, ins);
-      if (head) rebuilt.push({ text: head, font: runs[ins].font });
-      if (leftPad) rebuilt.push({ text: leftPad, font: runs[ins].font });
-      rebuilt.push({ text: '√', font: { bold: true, family: 2, size: 10, name: 'Arial' } });
-      if (rightPad) rebuilt.push({ text: rightPad, font: runs[ins].font });
-      if (tail) rebuilt.push({ text: tail, font: runs[ins].font });
-      rebuilt = rebuilt.concat(runs.slice(ins + 1));
-      cell.value = { richText: rebuilt };
+      var headFont = null, tailFont = null;
+      for (var fi = runs.length - 1; fi >= 0; fi--) { if (String(runs[fi].text).length) { headFont = runs[fi].font; break; } }
+      for (var fj = 0; fj < runs.length; fj++) { if (String(runs[fj].text).length) { tailFont = runs[fj].font; break; } }
+      var rebuilt2 = [];
+      var headTxt2 = full.slice(0, openPos + 1) + leftPad;
+      var tailTxt2 = rightPad + full.slice(closePos);
+      if (headTxt2) rebuilt2.push({ text: headTxt2, font: headFont });
+      rebuilt2.push({ text: '√', font: { bold: true, family: 2, size: 10, name: 'Arial' } });
+      if (tailTxt2) rebuilt2.push({ text: tailTxt2, font: tailFont });
+      cell.value = { richText: rebuilt2 };
       return true;
     }
     if (idx < 0) return false;
     runs[idx] = { text: String(runs[idx].text).replace(/√/, ' '), font: runs[idx].font };
     cell.value = { richText: runs };
+    return true;
+  }
+
+  /* v1.9.23（AIT）：括号内定宽栏位的【换字】——产品品牌 I26 / 是否含电池 I28。
+     模板是定宽版式：I26 =「（」+8空格+「JW PEI」+19空格+「）」；I28 =「（」+9空格+「否」+16空格+「）」。
+     整体覆盖会破坏对齐（且品牌长度不同时更错），故只替换括号内的非空白文字，保留前后留白与各 run 字体。
+     text 传空串 → 抹掉括号内文字（清掉样张残留的 JW PEI / 否），但保留括号与版式。 */
+  function _setParenValue(cell, text) {
+    var v = cell.value;
+    var runs = null;
+    if (v && v.richText) runs = v.richText.map(function (r) { return { text: r.text, font: r.font }; });
+    else if (v !== null && v !== undefined && String(v) !== '') runs = [{ text: String(v) }];
+    if (!runs || !runs.length) { cell.value = String(text || ''); return true; }
+    var full = runs.map(function (r) { return r.text; }).join('');
+    /* ★ 全角括号「（）」——AIT 模板的 I26/I28 用的是全角，用半角正则会匹配不上
+       → 误走「无括号则整体覆盖」分支 → 括号与定宽留白全丢（单元测试 ait_paren_unit.js 复现）。 */
+    var m = full.match(/[(（]([^()（）]*)[)）]/);
+    if (!m) { cell.value = String(text || ''); return true; }
+    var inner = m[1];
+    var mo = inner.match(/^(\s*)(\S(?:[\s\S]*\S)?)(\s*)$/);
+    var lead = mo ? mo[1] : '';
+    var midOld = mo ? mo[2] : '';
+    var tailSpace = mo ? mo[3] : '';
+    // 取原非空白段所在 run 的字体（新文字沿用）
+    var midFont = null;
+    var acc = 0, innerStart = m.index + 1, innerEnd = m.index + m[0].length - 1;
+    for (var i = 0; i < runs.length; i++) {
+      var t = String(runs[i].text);
+      var segStart = Math.max(innerStart, acc), segEnd = Math.min(acc + t.length, innerEnd);
+      if (segEnd > segStart && /\S/.test(full.slice(segStart, segEnd))) { midFont = runs[i].font; break; }
+      acc += t.length;
+    }
+    var openPos = m.index, closePos = innerEnd;
+    var headTxt = full.slice(0, openPos + 1) + lead;
+    var tailTxt = tailSpace + full.slice(closePos);
+    var rebuilt = [];
+    if (headTxt) rebuilt.push({ text: headTxt, font: runs[0].font });
+    if (text) rebuilt.push({ text: String(text), font: midFont });
+    if (tailTxt) rebuilt.push({ text: tailTxt, font: runs[runs.length - 1].font });
+    cell.value = { richText: rebuilt };
     return true;
   }
 
@@ -1603,6 +1657,17 @@
         return _hsA.join(' / ');
       }
       if (spec === 'orderNos@append') return String(data.orderNos || '');
+      /* v1.9.23 AIT 新增键（return 键 + valOf 分支两处同步，红线）：
+         ④brandShortParen：产品品牌 → 主数据 items[0].brand 自动带（valOf 只返回【纯文字】，
+           括号与定宽留白由 writer 侧 _setParenValue 处理）；无品牌返回 '' → writer 抹掉模板样张残留「（ JW PEI ）」。
+         ⑤hasBatteryMark：是否含电池 → 值格 I28，纯文字「否」/「是」。 */
+      if (spec === 'brandShortParen') return { __parenText: String(data.brandShort || '').trim() };
+      if (spec === 'hasBatteryMark') {
+        var _hb = String(data.hasBattery || '').trim();
+        // 未指定 → 保留模板默认（样张「否」），不清空（避免产生「删除格」）；
+        // 已指定 → 写「否」/「是」
+        return _hb ? { __parenText: _hb } : { __parenSkip: true };
+      }
       /* v1.9.22 AIT：CFS/CFS（散货）行的 cbm 值——写 G31（「F31: CFS/CFS ( 散货 ) : (」是标签格不能写）。
          仅散货(LCL)时写；整箱不写（体积走明细表 J43，与已填原版一致）。 */
       if (spec === 'cfsCbm') {
@@ -1743,6 +1808,14 @@
       if (v && v.__cb !== undefined) {
         if (v.__cb.mark === null) return;
         _setCbMark(ws.getCell(addr), v.__cb.mark);
+        return;
+      }
+      /* v1.9.23 AIT：括号内定宽栏位换字（I26 产品品牌 / I28 是否含电池）。
+         __parenSkip → 未指定，保留模板默认；__parenText → 替换括号内文字（空串=抹掉样张残留，
+         但保留括号与定宽留白，不产生「删除格」）。 */
+      if (v && v.__parenSkip !== undefined) return;
+      if (v && v.__parenText !== undefined) {
+        _setParenValue(ws.getCell(addr), String(v.__parenText || ''));
         return;
       }
       if (v === '' || v == null) {

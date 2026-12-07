@@ -6897,9 +6897,18 @@
 
       }).join('');
 
+      /* v1.9.23：订舱向导补「模板同步未完成」提示卡（对齐发票向导 ui.js:4571 的实现）。
+         背景：订舱模板下拉候选 = 本地 templates 里 kind=booking && status=active && fileBuf 非空的记录，
+         fileBuf 拉取失败 → 模板被【静默过滤掉】，用户只看到「无匹配，请清空后重选」，完全查不到原因
+         （2026-12-07 AIT 模板"找不到"即此因：本地 IndexedDB 缓存陈旧）。 */
+      var brokenBkTpls = _allBkTpls.filter(function (t) { return !t.fileBuf || !t.fileBuf.byteLength; });
+      var bkSyncWarn = brokenBkTpls.length
+        ? '<div id="bw-tpl-broken" class="card" style="border:2px solid #dc2626;background:#fef2f2;padding:12px 14px;margin:0 0 12px 0"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;color:#991b1b"><b>⚠ ' + brokenBkTpls.length + ' 个订舱单模板同步未完成</b>（模板文件拉取失败，未出现在下方候选里）。点击右侧按钮重新从团队库拉取模板文件。</div><button class="btn warn" id="bw-tpl-resync">↻ 重新同步模板</button></div></div>'
+        : '';
 
 
-      body.innerHTML = '<div class="card"><div class="form-grid">' +
+
+      body.innerHTML = bkSyncWarn + '<div class="card"><div class="form-grid">' +
 
 
 
@@ -6921,6 +6930,29 @@
 
       document.getElementById('bw-back1').onclick = function () { w.step = 0; render(); };
       _fzAttach('bw-tpl-q', function () { return _tplItems; });
+
+      /* v1.9.23：订舱模板「↻ 重新同步模板」按钮 —— 重拉团队库
+         （pullShared 对本地无 fileBuf 的模板会重新 fetch，可修复残缺；逻辑对齐发票向导 4867 行）。 */
+      var rbBk = document.getElementById('bw-tpl-resync');
+      if (rbBk) rbBk.onclick = async function () {
+        rbBk.disabled = true; rbBk.textContent = '正在重新同步…';
+        try {
+          var prBk = await pullShared();
+          if (prBk && prBk.ok) {
+            var gotBk = (await db.all('templates')).filter(function (t) {
+              return (t.kind === 'booking' || (t.kind === 'booking_word' && t.docxPreset)) && t.status === 'active' && t.fileBuf && t.fileBuf.byteLength > 0;
+            });
+            toast('已重新同步，可用订舱单模板 ' + gotBk.length + ' 个', 'ok');
+            render();
+          } else {
+            toast('同步失败：' + ((prBk && prBk.error) || '未知'), 'err');
+            rbBk.disabled = false; rbBk.textContent = '↻ 重新同步模板';
+          }
+        } catch (e) {
+          toast('同步异常：' + e.message, 'err');
+          rbBk.disabled = false; rbBk.textContent = '↻ 重新同步模板';
+        }
+      };
 
 
 
