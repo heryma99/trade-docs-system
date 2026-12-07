@@ -3361,11 +3361,17 @@
 
 
 
-        ['invoice', '发票'], ['booking', '订舱单'], ['booking_word', '订舱单(下载填写)'], ['packing', '装箱单'], ['declare', '申报']
+        ['invoice', '发票'], ['booking', '订舱单'], ['packing', '装箱单'], ['declare', '申报']
 
 
 
-      ].map(function (o) { return '<option value="' + o[0] + '"' + (t.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+      /* v1.9.18：「订舱单(下载填写)」合并入「订舱单」——下拉不再列出该类型。
+         存量 booking_word 模板内部 kind 保持不变（保 Word 自动填充链路），下拉以「订舱单」展示；
+         用户不主动改选则不触发 change，内部 kind 不会被写回破坏。 */
+      ].map(function (o) {
+        var sel = (t.kind === o[0] || (t.kind === 'booking_word' && o[0] === 'booking')) ? ' selected' : '';
+        return '<option value="' + o[0] + '"' + sel + '>' + o[1] + '</option>';
+      }).join('');
 
 
 
@@ -3478,7 +3484,8 @@
 
 
 
-      '<div><label class="req">类型</label><select id="tp-kind"><option value="invoice">发票</option><option value="booking">订舱单(BOOKING FORM)</option><option value="booking_word">订舱单(下载填写·Word/Excel)</option><option value="packing">装箱单(PACKING LIST)</option><option value="declare">申报/买单要素</option></select></div>' +
+      /* v1.9.18：移除「订舱单(下载填写)」选项——Word/Excel 托管书按扩展名自动识别，统一归入订舱单 */
+      '<div><label class="req">类型</label><select id="tp-kind"><option value="invoice">发票</option><option value="booking">订舱单(BOOKING FORM)</option><option value="packing">装箱单(PACKING LIST)</option><option value="declare">申报/买单要素</option></select></div>' +
 
 
 
