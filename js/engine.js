@@ -791,6 +791,9 @@
       specialCargo: meta.specialCargo || '',
       shipMode: meta.shipMode || '',
       blType: meta.blType || '',
+      /* v1.9.17 COH 新增数据键（return 键 + valOf 分支两处同步，红线） */
+      cohUnNo: meta.cohUnNo || '', cohTaxTitle: meta.cohTaxTitle || '',
+      cohPickupPlace: meta.cohPickupPlace || '', cohBlType: meta.cohBlType || '',
       invoiceType: meta.invoiceType || '',
       docsAttach: meta.docsAttach || '',
       docsAttachCeva: meta.docsAttachCeva || '',
@@ -1134,16 +1137,28 @@
       A40: 'orderNos@line', E40: 'boxCountNum', H40: 'nameDesc',
       N40: 'gwNum', Q40: 'volumeNum'
     } },
-    { name: 'COH', mode: 'sea', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }], cells: {
+    { name: 'COH', mode: 'sea', extraFields: [
+      { key: 'crd', label: '货好日期 CRD', type: 'date' },
+      /* v1.9.17 C1-C8 复核修复：Booking Party 整块清空（运营口径「订舱人信息无需填写」）；
+         UN号/税务抬头/装货地点/提单类型原无数据源 → 新增 4 个特有字段（step3 动态渲染） */
+      { key: 'cohUnNo', label: 'UN No./Class No.（无则留空）', type: 'text' },
+      { key: 'cohTaxTitle', label: '税务发票抬头', type: 'text' },
+      { key: 'cohPickupPlace', label: '装货地点', type: 'text' },
+      { key: 'cohBlType', label: '提单类型（正本/电放）', type: 'select', options: ['正本', '电放', ''], def: '正本' }
+    ], cells: {
       B57: 'marks', C78: 'crd',
       C20: 'shipperName', C21: 'shipperAddr', C30: 'consigneeName', C31: 'consigneeAddr',
       D59: 'boxCountNum', F59: 'nameBi@line', J59: 'hsCode@line',
       K60: 'gwNum', N60: 'volumeNum',
-      /* v1.9.6 反馈修复（C1-C8）：Notify 逐票、Booking Party=订仓人我司、含电池/海运费/本地费/报关方式标记、按票 PO#（J78，替换 K78 样张） */
-      H26: 'shipperTel', /* v1.9.11 电话动态化 */
-      B39: 'notifyName', B40: 'notifyAddr',
-      B11: 'shipperName', B12: 'shipperAddr', F15: 'shipperTel',
-      L24: 'electrifiedMark', L28: 'freightTerms', L30: 'freightTerms', L33: 'entrustCustoms',
+      /* v1.9.17：Booking Party 值格 C11/C12/H15 写空清残留；B11/B12/F15 是标签格，不再写入（v1.9.6 误写标签格） */
+      C11: 'cohBlank', C12: 'cohBlank', H15: 'cohBlank',
+      H26: 'shipperTel',
+      /* Notify 值格在 C39/C40（B39/B40 是 NAME:/ADDR: 标签格，v1.9.6 误写） */
+      C39: 'notifyName', C40: 'notifyAddr',
+      /* v1.9.17：右侧「少信息」补齐——复用现有字段 + 新增 4 字段 */
+      L12: 'cohTransport', L14: 'cohService', L17: 'cohContainerQty', L22: 'cohUnNo',
+      L24: 'electrifiedMark', L28: 'freightTerms', L30: 'freightTerms', L32: 'cohTaxTitle',
+      L33: 'entrustCustoms', L35: 'cohTruck', J38: 'cohPickupPlace', K41: 'cohBlType',
       J78: 'orderNos'
     } },
     { name: 'WELLFAST', mode: 'sea', cells: {
@@ -1445,6 +1460,16 @@
         }
         return _rows.join(String.fromCharCode(10));
       }
+      /* v1.9.17 COH C1-C8 复核修复：全部 coh* 键（新增数据键 = preset + valOf 两处同步） */
+      if (spec === 'cohBlank') return ''; // 清空 Booking Party 残留（B11/B12/F15 标签格另由模板原文保留）
+      if (spec === 'cohTransport') return String(data.transport || 'BY SEA');
+      if (spec === 'cohService') return String(data.containerType || '') ? 'FCL' : 'LCL';
+      if (spec === 'cohContainerQty') { var _cq = Math.round(Number(data.containerQty) || 0); return _cq > 0 ? String(_cq) : ''; }
+      if (spec === 'cohUnNo') return String(data.cohUnNo || '');
+      if (spec === 'cohTaxTitle') { var _tt = String(data.cohTaxTitle || '').trim(); return _tt || ((data.shipper || {}).name ? '井太兰（东莞）贸易有限公司' : ''); }
+      if (spec === 'cohTruck') return String(data.entrustPickup || '') ? '委托拖车' : '';
+      if (spec === 'cohPickupPlace') return String(data.cohPickupPlace || '');
+      if (spec === 'cohBlType') return String(data.cohBlType || '');
       if (spec === 'entrustPickup') return String(data.entrustPickup || '');
       // v1.7.4：HARVEST 货物属性（此前 valOf 缺分支导致选中值从未写入模板）
       if (spec === 'cargoNature') return String(data.cargoNature || '');
@@ -1560,7 +1585,9 @@
       }
       return '';
     }
-    var PARTY_CLEAR = /^(shipperName|shipperAddr|consigneeName|consigneeAddr|notifyName|notifyAddr)$/;
+    /* v1.9.17：COH 清残留键（cohBlank 等）空值也须写入以清掉模板样张（1/2/FALSE/*above details*），
+       这些 key 仅 COH preset 使用，加入白名单不影响其他模板 */
+    var PARTY_CLEAR = /^(shipperName|shipperAddr|consigneeName|consigneeAddr|notifyName|notifyAddr|cohBlank|cohUnNo|cohTaxTitle|cohPickupPlace|cohBlType|cohService|cohContainerQty|cohTruck)$/;
     Object.keys(preset.cells).forEach(function (addr) {
       var spec = preset.cells[addr];
       var v = valOf(spec);
