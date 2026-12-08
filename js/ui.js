@@ -1394,7 +1394,7 @@
 
 
 
-    return '<h2>收发货人主数据 <button class="btn sm ghost" id="pt-import" style="margin-left:12px">批量导入</button></h2><div class="flexrow"><div class="card" style="flex:2">' +
+    return '<h2>收发货人主数据 <button class="btn sm ghost" id="pt-import" style="margin-left:12px">批量导入</button><button class="btn sm ok" id="pt-export" style="margin-left:8px">⬇ 导出 xlsx</button></h2><div class="flexrow"><div class="card" style="flex:2">' +
 
 
 
@@ -1619,6 +1619,18 @@
 
 
   BINDERS.parties = function () {
+
+    // v1.9.31：收发货人主数据导出 xlsx（模块 = TD.masterExport，表头与批量导入别名对齐 → 可导出→改→粘回）
+    var _exportBtn = document.getElementById('pt-export');
+    if (_exportBtn) _exportBtn.onclick = async function () {
+      try {
+        var ps = await db.all('parties');
+        if (!ps || !ps.length) { toast('暂无收发货人数据可导出', 'err'); return; }
+        var wb = TD.masterExport.buildPartiesWorkbook(ps);
+        await exporter.download(wb, exporter.safeName('收发货人_' + TD.masterExport.today()) + '.xlsx');
+        toast('已导出收发货人 ' + ps.length + ' 条', 'ok');
+      } catch (e) { toast('导出失败：' + (e && e.message ? e.message : e), 'err'); }
+    };
 
     // v1.6.39：批量导入收发货人（解析 = parser.parsePartyImport；入库 = db.put 走正常团队库同步链路）
     var _importBtn = document.getElementById('pt-import');
@@ -2230,6 +2242,10 @@
 
       '<button class="btn warn" id="dc-pull">🔄 并入申报主数据</button>' +
 
+      '<button class="btn ok" id="dc-export-all">⬇ 导出全部</button>' +
+
+      '<button class="btn ok ghost" id="dc-export-filtered" title="只导出当前搜索/筛选命中的行">⬇ 导出当前筛选</button>' +
+
 
 
       '<input type="text" id="dc-search" class="input" placeholder="搜索 SKU / 款式编码 / 商品名称 / 品名 / HS编码 / 材质 / 品牌 / 分类" style="width:320px;margin-left:auto">' +
@@ -2443,6 +2459,48 @@
   BINDERS.declares = function () {
 
 
+
+    /* v1.9.31：申报信息导出 xlsx
+       - 「导出全部」：全部主数据行；「导出当前筛选」：仅当前搜索/分面命中的行
+       - 表头与本页「从 xlsx/xls/csv 导入」的别名一致 → 导出后可在 Excel 里改，再导回系统
+       - 附加参考列：原币申报价 / 销售价(美国站) / 销售链接（导入器忽略，仅供人工核对） */
+    function _declareExportRows(rows) {
+      var out = [];
+      rows.forEach(function (d) {
+        var o = {};
+        TD.masterExport.DECLARE_COLS.forEach(function (c) { o[c.key] = d[c.key]; });
+        var _pr = (window.SKU_PRICES || {})[String(d.sku || '').trim()] || (window.SKU_PRICES || {})[String(d.sku || '').trim().toUpperCase()];
+        if (_pr && _pr.prices && _pr.prices.US) {
+          o.usPrice = parseFloat(_pr.prices.US[0]);
+        }
+        o.usLink = _pr && _pr.link ? _pr.link : '';
+        out.push(o);
+      });
+      return out;
+    }
+
+    async function _doDeclareExport(filtered, btnId) {
+      var btn = document.getElementById(btnId);
+      var rows = filtered ? declareAll.filter(function (d) { return declareMatches(d, declareFilter); }) : declareAll.slice();
+      if (!rows.length) { toast(filtered ? '当前筛选无命中行，无可导出数据' : '暂无申报数据可导出', 'err'); return; }
+      var old = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '导出中…'; }
+      try {
+        var wb = TD.masterExport.buildDeclaresWorkbook(_declareExportRows(rows));
+        var tag = filtered ? ('申报信息_筛选' + rows.length + '条') : ('申报信息_全部' + rows.length + '条');
+        await exporter.download(wb, exporter.safeName(tag + '_' + TD.masterExport.today()) + '.xlsx');
+        toast('已导出 ' + rows.length + ' 条申报信息', 'ok');
+      } catch (e) {
+        toast('导出失败：' + (e && e.message ? e.message : e), 'err');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = old; }
+      }
+    }
+
+    var _expAll = document.getElementById('dc-export-all');
+    if (_expAll) _expAll.onclick = function () { _doDeclareExport(false, 'dc-export-all'); };
+    var _expFlt = document.getElementById('dc-export-filtered');
+    if (_expFlt) _expFlt.onclick = function () { _doDeclareExport(true, 'dc-export-filtered'); };
 
     document.getElementById('dc-add').onclick = function () { declareForm(null); };
 
