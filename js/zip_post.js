@@ -385,16 +385,19 @@
             'ctrlProp15.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'YES'; },
             'ctrlProp16.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'NO'; },
             /* v1.9.28：INCOTERMS 6 选项 + 运费支付地 2 选项（用户拍板「按我这份填好，把 8 个框勾上」）
-               依据（用户提供的表单截图 + VML anchor 逐一实证，方框在选项文字【左侧】）：
-                 上排 ctrlProp1=E24(88px) ctrlProp2=F24(7px) ctrlProp3=F24(47px)  → DDP / DAP / CNI
+               依据（用户提供的表单截图 16-20 倍放大逐字读出 + VML anchor 逐一实证，方框在选项文字【左侧】）：
+                 上排 ctrlProp1=E24(88px) ctrlProp2=F24(7px) ctrlProp3=F24(47px)  → DDP / DAP / CNF
                  下排 ctrlProp4=E24(88px,row+16) ctrlProp5=F24(7px,row+16) ctrlProp6=F24(47px,row+16) → FOB / FCA / EXW
                ★ 交叉验证：已填样张单(0074)勾选的正是 ctrlProp6（下排第3个）→ 与 EXW 自洽 ✓
-               ctrlProp3 截图字样为 CNI（分辨率下可能为 CIF）→ 条件同时兼容 CNI 与 CIF，避免漏勾。
                ctrlProp11=B43 / ctrlProp12=C43（明细表下方两个无标签框）→ 按「运费支付地：预付/到付」映射
                （该字段在模板里有标签 C24 却无任何选项载体，是唯一悬空字段）。 */
             'ctrlProp1.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DDP') >= 0; },
             'ctrlProp2.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DAP') >= 0; },
-            'ctrlProp3.xml':  function (d) { var _c3 = String(d.incoterms || '').toUpperCase(); return _c3.indexOf('CNI') >= 0 || _c3.indexOf('CIF') >= 0; },
+            /* v1.9.29 修正：第3个选项经 20 倍放大逐字确认是「CNF」（= C&F，Cost and Freight 不含保险），
+               ★ 不是 CNI、也不是 CIF。系统贸易条款下拉值 = [FOB,CIF,CFR,EXW,DDP,DDU,DAP,FCA]（ui.js:37）
+               → 与 CNF 语义等同的是 **CFR**（Cost and Freight）→ 只有 CFR 才勾这个框；
+               **CIF（含保险）与 C&F 不是一回事，不勾**（v1.9.28 曾兼容 CIF，会勾错框，已移除）。 */
+            'ctrlProp3.xml':  function (d) { var _c3 = String(d.incoterms || '').toUpperCase(); return _c3 === 'CFR' || _c3.indexOf('CNF') >= 0 || _c3.indexOf('C&F') >= 0 || _c3.indexOf('C+F') >= 0; },
             'ctrlProp4.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FOB') >= 0; },
             'ctrlProp5.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FCA') >= 0; },
             'ctrlProp6.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('EXW') >= 0; },
