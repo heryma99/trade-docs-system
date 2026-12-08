@@ -374,35 +374,37 @@
              ★ 只映射「语义确定」的框；INCOTERMS 6 选项与运费支付地的选项文字不在模板内
                （原件里该区域无选项文字），无依据不猜 → 不映射，由人工勾。 */
           RXO: {
-            'ctrlProp7.xml':  function (d) { return String(d.hasWoodPack || '').trim() === '是'; },
-            'ctrlProp8.xml':  function (d) { return String(d.hasWoodPack || '').trim() === '否'; },
+            /* v1.9.30 语义校正（★ 权威依据 = VML shape 的 textbox 文字，不是位置猜测）：
+               逐个读出 19 个控件自带文字 → 1031='含电池' 1032='不含电池' 1033='有资料' 1034='没有资料'
+                                       1035='含原木' 1036='不含原木' 1037/1038/1039/1040/1041/1042 无字（文字在单元格）
+                                       1025='DDP' 1026='DAP' 1027='CNF' 1028='FOB' 1029='FCA' 1030='EXW' 1043='CIF'
+               ★ v1.9.26 曾把 ctrlProp7/8 当成「含原木/不含原木」、ctrlProp10 当成「不含电池」、
+                 ctrlProp11/12 当成「运费支付地预付/到付」—— 全部错位，v1.9.30 按 VML 文字校正。
+               ★ 运费支付地（模板有标签 C24）**没有复选框** → 不再映射（其选项载体确实不存在）。 */
+            'ctrlProp7.xml':  function (d) { return String(d.hasBattery || '').trim() === '是'; },
+            'ctrlProp8.xml':  function (d) { return String(d.hasBattery || '').trim() === '否'; },
             'ctrlProp9.xml':  function (d) { return String(d.hasCustomsDocs || '').trim() === '有'; },
-            'ctrlProp10.xml': function (d) { return String(d.hasBattery || '').trim() === '否'; },
+            'ctrlProp10.xml': function (d) { return String(d.hasCustomsDocs || '').trim() === '无'; },
+            'ctrlProp11.xml': function (d) { return String(d.hasWoodPack || '').trim() === '是'; },
+            'ctrlProp12.xml': function (d) { return String(d.hasWoodPack || '').trim() === '否'; },
             'ctrlProp13.xml': function (d) { return String(d.pol || '').trim() !== ''; },
             'ctrlProp14.xml': function (d) { return String(d.pod || '').trim() !== ''; },
             'ctrlProp17.xml': function (d) { return String(d.currencyPay || '').trim() === 'USD'; },
             'ctrlProp18.xml': function (d) { return String(d.currencyPay || '').trim() === 'RMB'; },
             'ctrlProp15.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'YES'; },
             'ctrlProp16.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'NO'; },
-            /* v1.9.28：INCOTERMS 6 选项 + 运费支付地 2 选项（用户拍板「按我这份填好，把 8 个框勾上」）
-               依据（用户提供的表单截图 16-20 倍放大逐字读出 + VML anchor 逐一实证，方框在选项文字【左侧】）：
-                 上排 ctrlProp1=E24(88px) ctrlProp2=F24(7px) ctrlProp3=F24(47px)  → DDP / DAP / CNF
-                 下排 ctrlProp4=E24(88px,row+16) ctrlProp5=F24(7px,row+16) ctrlProp6=F24(47px,row+16) → FOB / FCA / EXW
-               ★ 交叉验证：已填样张单(0074)勾选的正是 ctrlProp6（下排第3个）→ 与 EXW 自洽 ✓
-               ctrlProp11=B43 / ctrlProp12=C43（明细表下方两个无标签框）→ 按「运费支付地：预付/到付」映射
-               （该字段在模板里有标签 C24 却无任何选项载体，是唯一悬空字段）。 */
+            /* v1.9.30：CIF 框为 v1.9.30 新增的 19 号控件（模板 zip 层新建，VML 自带文字 'CIF'，
+               锚点 G24 上排第4列，紧邻 CNF）。 */
+            'ctrlProp19.xml': function (d) { var _c19 = String(d.incoterms || '').toUpperCase(); return _c19 === 'CIF' || _c19.indexOf('C&I') >= 0; },
+            /* INCOTERMS 6 选项（上排 DDP/DAP/CNF，下排 FOB/FCA/EXW）*/
             'ctrlProp1.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DDP') >= 0; },
             'ctrlProp2.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DAP') >= 0; },
-            /* v1.9.29 修正：第3个选项经 20 倍放大逐字确认是「CNF」（= C&F，Cost and Freight 不含保险），
-               ★ 不是 CNI、也不是 CIF。系统贸易条款下拉值 = [FOB,CIF,CFR,EXW,DDP,DDU,DAP,FCA]（ui.js:37）
-               → 与 CNF 语义等同的是 **CFR**（Cost and Freight）→ 只有 CFR 才勾这个框；
-               **CIF（含保险）与 C&F 不是一回事，不勾**（v1.9.28 曾兼容 CIF，会勾错框，已移除）。 */
+            /* ★ 第3个选项经 VML textbox 逐字确认是「CNF」= C&F（Cost and Freight 不含保险），
+               与系统候选里的 CFR（Cost and Freight）语义等同 → 只有 CFR 才勾；CIF 含保险另走 ctrlProp19。 */
             'ctrlProp3.xml':  function (d) { var _c3 = String(d.incoterms || '').toUpperCase(); return _c3 === 'CFR' || _c3.indexOf('CNF') >= 0 || _c3.indexOf('C&F') >= 0 || _c3.indexOf('C+F') >= 0; },
             'ctrlProp4.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FOB') >= 0; },
             'ctrlProp5.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FCA') >= 0; },
-            'ctrlProp6.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('EXW') >= 0; },
-            'ctrlProp11.xml': function (d) { return String(d.freightPayableAt || '').trim() === '预付'; },
-            'ctrlProp12.xml': function (d) { return String(d.freightPayableAt || '').trim() === '到付'; }
+            'ctrlProp6.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('EXW') >= 0; }
           }
         };
         var _carrierKey = String((ctrlData && ctrlData.carrier) || '').trim().toUpperCase();
