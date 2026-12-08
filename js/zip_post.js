@@ -383,7 +383,23 @@
             'ctrlProp17.xml': function (d) { return String(d.currencyPay || '').trim() === 'USD'; },
             'ctrlProp18.xml': function (d) { return String(d.currencyPay || '').trim() === 'RMB'; },
             'ctrlProp15.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'YES'; },
-            'ctrlProp16.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'NO'; }
+            'ctrlProp16.xml': function (d) { return String(d.rmbTaxInvoice || '').trim() === 'NO'; },
+            /* v1.9.28：INCOTERMS 6 选项 + 运费支付地 2 选项（用户拍板「按我这份填好，把 8 个框勾上」）
+               依据（用户提供的表单截图 + VML anchor 逐一实证，方框在选项文字【左侧】）：
+                 上排 ctrlProp1=E24(88px) ctrlProp2=F24(7px) ctrlProp3=F24(47px)  → DDP / DAP / CNI
+                 下排 ctrlProp4=E24(88px,row+16) ctrlProp5=F24(7px,row+16) ctrlProp6=F24(47px,row+16) → FOB / FCA / EXW
+               ★ 交叉验证：已填样张单(0074)勾选的正是 ctrlProp6（下排第3个）→ 与 EXW 自洽 ✓
+               ctrlProp3 截图字样为 CNI（分辨率下可能为 CIF）→ 条件同时兼容 CNI 与 CIF，避免漏勾。
+               ctrlProp11=B43 / ctrlProp12=C43（明细表下方两个无标签框）→ 按「运费支付地：预付/到付」映射
+               （该字段在模板里有标签 C24 却无任何选项载体，是唯一悬空字段）。 */
+            'ctrlProp1.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DDP') >= 0; },
+            'ctrlProp2.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('DAP') >= 0; },
+            'ctrlProp3.xml':  function (d) { var _c3 = String(d.incoterms || '').toUpperCase(); return _c3.indexOf('CNI') >= 0 || _c3.indexOf('CIF') >= 0; },
+            'ctrlProp4.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FOB') >= 0; },
+            'ctrlProp5.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('FCA') >= 0; },
+            'ctrlProp6.xml':  function (d) { return String(d.incoterms || '').toUpperCase().indexOf('EXW') >= 0; },
+            'ctrlProp11.xml': function (d) { return String(d.freightPayableAt || '').trim() === '预付'; },
+            'ctrlProp12.xml': function (d) { return String(d.freightPayableAt || '').trim() === '到付'; }
           }
         };
         var _carrierKey = String((ctrlData && ctrlData.carrier) || '').trim().toUpperCase();
