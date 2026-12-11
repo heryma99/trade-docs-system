@@ -4437,7 +4437,17 @@
 
       body.innerHTML = '<div class="card"><p class="hint">可多选订单合并开一票（合并时将强校验装箱清单单号与SKU数量一致性）</p>' +
 
-
+        /* v1.9.32：订单号批量勾选工具条（精确匹配 + 差异报告） */
+        '<div id="wz0-pick" style="border:1px solid var(--border,#ddd);border-radius:8px;padding:10px 12px;margin:0 0 12px;background:var(--muted,#fafafa)">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<label for="wz0-pick-input" style="font-weight:600;font-size:13px">订单号批量勾选</label>' +
+            '<input id="wz0-pick-input" class="input mono" style="flex:1;min-width:260px" placeholder="粘贴订单号：一行一个 / 逗号 / 空格分隔">' +
+            '<button class="btn ok" id="wz0-pick-go">批量勾选</button>' +
+            '<button class="btn ghost" id="wz0-pick-clear">清空勾选</button>' +
+          '</div>' +
+          '<div class="hint" style="margin-top:6px">精确匹配订单号；按结果直接勾选（跨页保留）；输入 N 个只找到 M 个会逐个列出未找到的单号</div>' +
+          '<div id="wz0-pick-report" class="vres" style="display:none;margin-top:8px"></div>' +
+        '</div>' +
 
         '<table class="grid"><tr><th></th><th>订单号</th><th>来源</th><th>买家</th><th>SKU种数</th><th>数量</th></tr>' +
 
@@ -4460,6 +4470,58 @@
           else { var _ix = w.orderIds.indexOf(_id); if (_ix >= 0) w.orderIds.splice(_ix, 1); }
         };
       });
+      /* v1.9.32：订单号批量勾选（精确匹配 + 差异报告）
+         写入 w.orderIds（与手工勾选同一权威）→ 翻页/下一步自动继承；不改任何数据结构 */
+      (function () {
+        var op = window.TD && window.TD.orderPick;
+        if (!op) return;
+        var inp = document.getElementById('wz0-pick-input');
+        var go = document.getElementById('wz0-pick-go');
+        var clr = document.getElementById('wz0-pick-clear');
+        var rep = document.getElementById('wz0-pick-report');
+
+        function showReport(r) {
+          // ★ 必须在重渲后重新取 DOM：renderWizStep() 会替换 #wiz-body 全部内容，
+          //   重渲前捕获的 rep 引用已失效 → 常驻提示写不进新 DOM（浏览器实测发现）
+          var rep = document.getElementById('wz0-pick-report');
+          if (!rep) return;
+          var txt = op.reportText(r);
+          rep.textContent = txt;
+          rep.className = 'vres ' + (r.missing.length || r.dup.length ? 'warn' : 'ok');
+          rep.style.display = '';
+          if (r.missing.length || r.dup.length) {
+            showModal('<h3>订单号批量勾选结果</h3><div class="vres ' + (r.missing.length ? 'warn' : 'ok') + '" style="margin:12px 0">' + esc(txt) + '</div>' +
+              '<div style="text-align:right;margin-top:12px"><button class="btn" onclick="TDUI.closeModal()">知道了</button></div>');
+          } else {
+            toast(txt, 'ok');
+          }
+        }
+
+        if (go) go.onclick = async function () {
+          var nos = op.parseOrderNos(inp ? inp.value : '');
+          if (!nos.length) { toast('请先输入要勾选的订单号', 'err'); return; }
+          var all = await db.all('orders');
+          var r = op.matchOrders(nos, all);
+          if (r.ids.length) {
+            // 合并进权威勾选数组（去重），不覆盖手工已勾
+            r.ids.forEach(function (id) { if (w.orderIds.indexOf(id) < 0) w.orderIds.push(id); });
+          }
+          _wzPg.ord.page = 1;   // 跳回第 1 页，勾中的行立刻可见
+          await renderWizStep();  // ★ async：必须等重渲完成，否则 showReport 写到旧 DOM 被冲掉
+          showReport(r);
+        };
+
+        if (clr) clr.onclick = async function () {
+          w.orderIds = [];
+          await renderWizStep();   // ★ async：等重渲完成再操作新 DOM
+          var _inp2 = document.getElementById('wz0-pick-input');
+          var _rep2 = document.getElementById('wz0-pick-report');
+          if (_inp2) _inp2.value = '';
+          if (_rep2) { _rep2.style.display = 'none'; _rep2.textContent = ''; }
+          toast('已清空勾选', 'ok');
+        };
+      })();
+
       document.getElementById('wz-next0').onclick = function () {
 
 
