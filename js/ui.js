@@ -82,6 +82,10 @@
 
 
 
+    if (k === 'asn') return '<span class="badge" style="background:#7c3aed;color:#fff">ASN</span>';
+
+
+
     return '<span class="badge gray">' + esc(k) + '</span>';
 
 
@@ -3419,7 +3423,7 @@
 
 
 
-        ['invoice', '发票'], ['booking', '订舱单'], ['packing', '装箱单'], ['declare', '申报']
+        ['invoice', '发票'], ['booking', '订舱单'], ['packing', '装箱单'], ['declare', '申报'], ['asn', 'ASN']
 
 
 
@@ -3543,7 +3547,7 @@
 
 
       /* v1.9.18：移除「订舱单(下载填写)」选项——Word/Excel 托管书按扩展名自动识别，统一归入订舱单 */
-      '<div><label class="req">类型</label><select id="tp-kind"><option value="invoice">发票</option><option value="booking">订舱单(BOOKING FORM)</option><option value="packing">装箱单(PACKING LIST)</option><option value="declare">申报/买单要素</option></select></div>' +
+      '<div><label class="req">类型</label><select id="tp-kind"><option value="invoice">发票</option><option value="booking">订舱单(BOOKING FORM)</option><option value="packing">装箱单(PACKING LIST)</option><option value="declare">申报/买单要素</option><option value="asn">ASN(国内清关专用)</option></select></div>' +
 
 
 
@@ -11497,6 +11501,124 @@
     }
 
 
+
+
+  // ================= v1.9.33 生成 ASN 向导（国内清关专用） =================
+  var asnSteps = ['选订单/装箱', '填报关表头', '预览·导出'];
+  var asnHeadFields = [
+    ['exportDate','出口日期','text'],['preparer','制单联系人','text'],['so','SO','text'],['po','PO','text'],
+    ['warehouse','PREPACK/WAREHOUSE','text'],['pod','Port of Discharge','text'],['destCountry','最终目的国','text'],
+    ['incoterms','成交方式','text'],['supervision','监管方式','text'],['dutyNature','征免性质','text'],
+    ['contractNo','合同协议号','text'],['contractDate','合同签约时间','text'],['crd','装运期/货好日期','text'],
+    ['invoiceNo','发票号','text'],['vessel','运输工具','text'],['marks','标记唛头及备注','text'],
+    ['containerNo','集装箱号','text'],['containerType','柜型','text'],['blNo','提运单号','text'],
+    ['freight','运费','text'],['insurance','保险费','text'],['misc','杂费','text'],
+    ['tradeCountry','贸易国','text'],['dutyMode','征免方式','text'],['manualNo','手册备案号','text'],
+    ['contractPlace','合同签约地点','text'],['boxPrefix','箱号前缀','text']
+  ];
+
+  PAGES.asn = async function () {
+    if (!state.asnWiz) state.asnWiz = { step: 0, orderIds: [], packingId: '', head: {}, report: null };
+    var w = state.asnWiz;
+    var names = asnSteps.map(function (n, i) {
+      return '<span class="wiz-step' + (i === w.step ? ' active' : (i < w.step ? ' done' : '')) + '">' + (i + 1) + '.' + n + '</span>';
+    }).join('');
+    return '<h2>生成 ASN（国内清关专用）</h2><div class="wiz-steps">' + names + '</div><div id="asn-body"></div>';
+  };
+
+  BINDERS.asn = function () { renderAsnStep(); };
+
+  async function renderAsnStep() {
+    var w = state.asnWiz, body = document.getElementById('asn-body');
+    if (!w || !body) return;
+    if (w.step === 0) {
+      var orders = await db.all('orders');
+      orders.sort(function (a, b) { return b.createdAt - a.createdAt; });
+      var rows = orders.map(function (o) {
+        var ck = w.orderIds.indexOf(o.id) >= 0 ? ' checked' : '';
+        return '<tr class="checkrow"><td><input type="checkbox" class="asn-ord" value="' + o.id + '"' + ck + '></td>' +
+          '<td class="mono">' + esc(o.orderNo) + '</td><td>' + esc(o.buyer || '') + '</td><td>' + esc(o.country || '') + '</td></tr>';
+      }).join('');
+      var pks = await db.all('packings');
+      var pkOpts = pks.map(function (p) {
+        return '<option value="' + esc(p.id) + '"' + (w.packingId === p.id ? ' selected' : '') + '>' + esc(p.name || p.fileName || p.id) + '</option>';
+      }).join('');
+      body.innerHTML = '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
+        '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（不使用装箱清单）</option>' + pkOpts + '</select></div>' +
+        '<table class="grid"><tr><th></th><th>订单号</th><th>买家</th><th>国家</th></tr>' +
+        (rows || '<tr><td colspan="4" class="empty">暂无订单</td></tr>') + '</table>' +
+        '<div style="margin-top:14px"><button class="btn" id="asn-next0">下一步 →</button></div></div>';
+      document.getElementById('asn-packing').onchange = function () { w.packingId = this.value; };
+      Array.prototype.forEach.call(document.querySelectorAll('.asn-ord'), function (cb) {
+        cb.onchange = function () {
+          var i = w.orderIds.indexOf(cb.value);
+          if (cb.checked && i < 0) w.orderIds.push(cb.value);
+          if (!cb.checked && i >= 0) w.orderIds.splice(i, 1);
+        };
+      });
+      document.getElementById('asn-next0').onclick = function () {
+        if (!w.orderIds.length) { toast('请至少勾选一个订单', 'err'); return; }
+        w.step = 1; renderAsnStep();
+      };
+    } else if (w.step === 1) {
+      // 默认值：从收发货人/现有数据带出
+      var parties = await db.all('parties');
+      var sh = parties.find(function (p) { return p.type === 'shipper'; }) || {};
+      var defs = { exportDate: TD.masterExport.today(), preparer: sh.contact || '', warehouse: 'WAREHOUSE', destCountry: '西班牙', incoterms: 'FOB', supervision: '一般贸易', boxPrefix: 'CTN' };
+      var fields = asnHeadFields.map(function (f) {
+        var val = w.head[f[0]] !== undefined ? w.head[f[0]] : (defs[f[0]] || '');
+        return '<div><label>' + esc(f[1]) + '</label><input id="asn-h-' + f[0] + '" value="' + esc(val) + '"></div>';
+      }).join('');
+      body.innerHTML = '<div class="card"><p class="hint">报关表头信息（留空则保持模板默认/空）</p>' +
+        '<div class="form-grid">' + fields + '</div>' +
+        '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn ghost" id="asn-back1">← 上一步</button><button class="btn" id="asn-next1">下一步 →</button></div></div>';
+      document.getElementById('asn-back1').onclick = function () { w.step = 0; renderAsnStep(); };
+      document.getElementById('asn-next1').onclick = function () {
+        asnHeadFields.forEach(function (f) { w.head[f[0]] = val('asn-h-' + f[0]); });
+        w.step = 2; renderAsnStep();
+      };
+    } else {
+      var lines = 0, err = '';
+      try {
+        var pk = w.packingId ? await db.get('packings', w.packingId) : null;
+        var rows0 = pk ? (pk.rows || pk.data || []) : [];
+        lines = TD.asnEngine.packLines({ rows: rows0 }).length;
+      } catch (e) { err = e.message; }
+      body.innerHTML = '<div class="card"><h3>预览确认</h3>' +
+        '<p>订单：<b>' + w.orderIds.length + '</b> 票 ｜ 装箱清单：<b>' + esc(w.packingId || '未选') + '</b> ｜ 预计 ASN 明细：<b>' + lines + '</b> 行</p>' +
+        (err ? '<p class="vres warn">' + esc(err) + '</p>' : '') +
+        '<p class="hint">表头字段已填 ' + Object.keys(w.head).filter(function (k) { return w.head[k]; }).length + ' 项；系统无来源的列（商检代码/板号/混装编号/手册备案序号等）将留空</p>' +
+        '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn ghost" id="asn-back2">← 上一步</button>' +
+        '<button class="btn ok" id="asn-do">⬇ 导出 ASN xlsx</button></div></div>';
+      document.getElementById('asn-back2').onclick = function () { w.step = 1; renderAsnStep(); };
+      document.getElementById('asn-do').onclick = async function () {
+        this.disabled = true; this.textContent = '生成中…';
+        try {
+          var pk2 = w.packingId ? await db.get('packings', w.packingId) : null;
+          var tplRec = (await db.all('templates')).find(function (t) { return t.kind === 'asn'; });
+          if (!tplRec || !tplRec.fileBuf) throw new Error('ASN 模板未同步，请到设置页清空缓存并重新同步');
+          var tplWb = new ExcelJS.Workbook();
+          await tplWb.xlsx.load(tplRec.fileBuf);
+          var orders = [];
+          for (var i = 0; i < w.orderIds.length; i++) orders.push(await db.get('orders', w.orderIds[i]));
+          var declareMap = {};
+          (window.TD.declareData || []).forEach(function (d) { if (d && d.sku) declareMap[String(d.sku).trim()] = d; });
+          var parties2 = await db.all('parties');
+          var sh2 = parties2.find(function (p) { return p.type === 'shipper'; }) || {};
+          var cn2 = parties2.find(function (p) { return p.type === 'consignee'; }) || {};
+          var ctx = {
+            orderNo: orders[0] ? orders[0].orderNo : '',
+            packing: pk2 ? { rows: pk2.rows || pk2.data || [], totals: pk2.totals || {} } : { rows: [], totals: {} },
+            declareMap: declareMap, head: w.head, shipper: sh2, consignee: cn2
+          };
+          var res = TD.asnEngine.fill(tplWb, ctx);
+          await exporter.download(tplWb, 'ASN_' + (orders[0] ? orders[0].orderNo : '') + '_' + TD.masterExport.today() + '.xlsx');
+          toast('ASN 已导出：' + res.detailRows + ' 行明细', 'ok');
+        } catch (e) { toast('导出失败：' + (e && e.message ? e.message : e), 'err'); }
+        finally { if (document.getElementById('asn-do')) { document.getElementById('asn-do').disabled = false; document.getElementById('asn-do').textContent = '⬇ 导出 ASN xlsx'; } }
+      };
+    }
+  }
 
   })();
 

@@ -2472,6 +2472,27 @@
           "labelMap": [],
           "fileBufBroken": true
         }
+      },
+      {
+        "id": "tpl_asn_kyyt012",
+        "name": "ASN导入模板(国内清关专用)KYT012",
+        "kind": "asn",
+        "carrier": "通用",
+        "status": "active",
+        "isSeed": false,
+        "filePath": "templates/tpl_asn_kyyt012.xlsx",
+        "fileSize": 1188000,
+        "fileName": "ASN导入模板(国内清关专用)KYT012.xlsx",
+        "mapping": {
+          "required": [],
+          "labelMap": [],
+          "scanned": {
+            "fields": [],
+            "itemFields": []
+          }
+        },
+        "createdAt": 1796994231300,
+        "updatedAt": 1796994231300
       }
     ]
   }
