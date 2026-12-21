@@ -76,7 +76,7 @@
     v.W = s(d.hsCode);
     // X 商检代码 系统无来源 → 留空（用户拍板）
     v.Y = s(line.nameCn || d.nameCn);
-    v.Z = [s(d.material || line.material), s(d.usage || line.usage), s(d.brand || line.brand), s(d.model || line.sku)]
+    v.Z = [s(d.declMaterial || d.material || d.composition || line.material), s(d.usage || line.usage), s(d.brand || line.brand), s(d.model || line.sku)]
       .filter(Boolean).join('｜');
     v.AA = line.qty;
     v.AB = s(d.unit || '个');

@@ -3130,6 +3130,8 @@
           unit: ['单位', '计量单位'], currency: ['币种', '货币', '币制'],
           styleCode: ['款式编码', '款号'], goodsName: ['商品名称', '商品全名'], shortName: ['商品简称'],
           soleMaterial: ['鞋底材质'], category: ['分类', '类别'],
+          // v1.9.34 申报主数据扩字段：申报材质(成分写法)/材质名/成份/规格 —— 与导出表头严格对齐，闭合导出→导回
+          declMaterial: ['申报材质'], materialName: ['材质名'], composition: ['成份', '成分'], spec: ['规格', '尺寸规格'],
           purchasePriceCny: ['采购单价CNY', '采购单价'], purchasePriceCnyTax: ['采购单价含税CNY', '采购单价含税'],
           electrified: ['是否带电', '带电'], magnetic: ['是否带磁', '带磁']
 

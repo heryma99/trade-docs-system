@@ -72,6 +72,11 @@
     { key: 'purchasePriceCny', header: '采购单价CNY', width: 13, fmt: '0.00' },
     { key: 'purchasePriceCnyTax', header: '采购单价含税CNY', width: 15, fmt: '0.00' },
     { key: 'material', header: '材质', width: 22 },
+    // v1.9.34：新增 4 列（申报材质/材质名/成份/规格）——「申报信息」页原表列，导入器已支持同名别名
+    { key: 'declMaterial', header: '申报材质', width: 24 },
+    { key: 'materialName', header: '材质名', width: 14 },
+    { key: 'composition', header: '成份', width: 26 },
+    { key: 'spec', header: '规格', width: 16 },
     { key: 'soleMaterial', header: '鞋底材质', width: 14 },
     { key: 'usage', header: '用途', width: 12 },
     { key: 'brand', header: '品牌', width: 12 },
