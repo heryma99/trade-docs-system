@@ -804,6 +804,8 @@
       freightPayableAt: meta.freightPayableAt || '', transportClause: meta.transportClause || '',
       /* v1.9.17 COH 新增数据键（return 键 + valOf 分支两处同步，红线） */
       cohUnNo: meta.cohUnNo || '', cohTaxTitle: meta.cohTaxTitle || '',
+      /* v1.9.44：COH L14「Service Required」服务要求（原 cohService 错返回 FCL/LCL，且与 L12 运输方式重复） */
+      cohServiceReq: meta.cohServiceReq || '',
       cohPickupPlace: meta.cohPickupPlace || '', cohBlType: meta.cohBlType || '',
       invoiceType: meta.invoiceType || '',
       docsAttach: meta.docsAttach || '',
@@ -1188,7 +1190,10 @@
       { key: 'cohUnNo', label: 'UN No./Class No.（无则留空）', type: 'text' },
       { key: 'cohTaxTitle', label: '税务发票抬头', type: 'text' },
       { key: 'cohPickupPlace', label: '装货地点', type: 'text' },
-      { key: 'cohBlType', label: '提单类型（正本/电放）', type: 'select', options: ['正本', '电放', ''], def: '正本' }
+      { key: 'cohBlType', label: '提单类型（正本/电放）', type: 'select', options: ['正本', '电放', ''], def: '正本' },
+      /* v1.9.44：Service Required（L14）——原实现写 LCL/FCL（与运输方式重复），改为向导选择服务要求；
+         选项为海运货代常见服务项，若货代实际清单不同请在此调整 */
+      { key: 'cohServiceReq', label: '服务要求（Service Required）', type: 'select', options: ['DOOR TO DOOR', 'DOOR TO PORT', 'PORT TO PORT', 'EX-WORKS', 'LCL', 'FCL', ''], def: '' }
     ], cells: {
       B57: 'marks', C78: 'crd',
       C20: 'shipperName', C21: 'shipperAddr', C30: 'consigneeName', C31: 'consigneeAddr',
@@ -1200,7 +1205,7 @@
       /* Notify 值格在 C39/C40（B39/B40 是 NAME:/ADDR: 标签格，v1.9.6 误写） */
       C39: 'notifyName', C40: 'notifyAddr',
       /* v1.9.17：右侧「少信息」补齐——复用现有字段 + 新增 4 字段 */
-      L12: 'cohTransport', L14: 'cohService', L17: 'cohContainerQty', L22: 'cohUnNo',
+      L12: 'cohTransport', L14: 'cohServiceReq', L17: 'cohContainerQty', L22: 'cohUnNo',   // v1.9.44：L14 改服务要求
       L24: 'electrifiedMark', L28: 'freightTerms', L30: 'freightTerms', L32: 'cohTaxTitle',
       L33: 'entrustCustoms', L35: 'cohTruck', J38: 'cohPickupPlace', K41: 'cohBlType',
       J78: 'orderNos'
@@ -1691,6 +1696,8 @@
       if (spec === 'cohBlank') return ''; // 清空 Booking Party 残留（B11/B12/F15 标签格另由模板原文保留）
       if (spec === 'cohTransport') return String(data.transport || 'BY SEA');
       if (spec === 'cohService') return String(data.containerType || '') ? 'FCL' : 'LCL';
+      /* v1.9.44：COH L14「Service Required」——服务要求改由向导字段 cohServiceReq 提供（不再复用 FCL/LCL） */
+      if (spec === 'cohServiceReq') return String(data.cohServiceReq || '').trim();
       if (spec === 'cohContainerQty') { var _cq = Math.round(Number(data.containerQty) || 0); return _cq > 0 ? String(_cq) : ''; }
       if (spec === 'cohUnNo') return String(data.cohUnNo || '');
       if (spec === 'cohTaxTitle') { var _tt = String(data.cohTaxTitle || '').trim(); return _tt || ((data.shipper || {}).name ? '井太兰（东莞）贸易有限公司' : ''); }
