@@ -341,6 +341,19 @@
             'ctrlProp2.xml': function (d) { return String(d.cargoBattery || '').indexOf('Lithium ION') >= 0; },
             'ctrlProp3.xml': function (d) { return String(d.cargoBattery || '').indexOf('Lithium METAL') >= 0; }
           },
+          /* AWOT：v1.9.45 重建后恢复原模板 9 个 ActiveX 复选框。
+             实证（原始 T28 直转件 controls + VML 锚点，行标签为权威）：
+               ctrlProp6 = Check Box 50 → F14/F15（E15「Freight Charge」预付）
+               ctrlProp7 = Check Box 51 → F18/F19（E19「FOB费用」预付）  ★不映射
+               ctrlProp8 = Check Box 52 → G14/G15（E15「Freight Charge」到付）
+               ctrlProp9 = Check Box 53 → G18/G19（E19「FOB费用」到付）  ★不映射
+               ctrlProp1-5 → B39/C39「提货方式」区（自送货/委托提货/随车/联系人）—— VML 无自带文字，
+               选项文字不唯一 → 不猜对应关系，保留控件由人工勾（红线 49）。
+             按用户拍板：只勾第一组（Freight Charge 预付/到付），FOB 费用组留人工。 */
+          AWOT: {
+            'ctrlProp6.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('PREPAID') >= 0; },
+            'ctrlProp8.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; }
+          },
           // RHENUS：v1.7.7 新增。prop8/9/10=提单类型（COL House 正本/Surrendered 电放/Seaway Bill）；
           //   prop2-7=装运方式条（LCL/CY-CY/CFS-CY/CY-CFS/CY-FO/CFS-CFS）；prop14-16=Port to Port、prop17=Door to Door；
           //   prop1 空白选项、prop11-13 船公司（JRC/Herma/Other-TBA）无系统字段 → 不映射。
