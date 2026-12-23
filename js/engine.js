@@ -809,6 +809,7 @@
       clearanceMode: meta.clearanceMode || '',
       docsCustoms: meta.docsCustoms || '',
       cargoNature: meta.cargoNature || '',
+      riskConfirm: meta.riskConfirm || '',
       refId: refId,
       shipper: shipper, consignee: consignee, notify: notify,
       incoterms: meta.incoterms || '',
@@ -3251,6 +3252,17 @@
       ] },
     { key: 'docsCustoms', rows: [26, 30], slotCell: 'A28', kw: '请勾选', slots: [
         { v: '有', slot: 1 }, { v: '无', slot: 2 }
+      ] },
+    /* v1.9.42 思诺：A23「请勾选：确认不涉及自原承担风险（ ）」——单括号单选，
+       命中「确认」填 √，其他值清空括号（模板原样张 √ 一并被清）。 */
+    { key: 'riskConfirm', rows: [21, 25], slotCell: 'A23', kw: '请勾选', slots: [
+        { v: '确认', slot: 1 }
+      ] },
+    /* v1.9.42 思诺 A26「请勾选：含（ ），含哪类：____ 不含（ ）」——本项仅作 CB 保护登记
+       （slotCell 进入 CB_BRACKET_ADDRS，避免 PASS1 清理把整行勾选格清空）；
+       实际勾选与「含哪类」文本由 _fillSinotekSpecialCells 按 cargoNature 写入。 */
+    { key: '__sinotekCargoNatureGuard', rows: [24, 28], slotCell: 'A26', kw: '含哪类', slots: [
+        { v: '__never__', slot: 1 }, { v: '__never2__', slot: 2 }
       ] }
   ];
   // 行内复选框串渲染器（占位符 {{cb_xxx}} → 整串）
@@ -3453,6 +3465,84 @@
         });
       }
     });
+    return n;
+  }
+
+  /* v1.9.42 思诺专用处理（关键词守卫，非思诺模板零影响）：
+     ① A26「请勾选：含（ ），含哪类：____ 不含（ ）」——按 cargoNature 勾「含/不含」，
+        并把货物类型写入「含哪类：」后的留白区（模板原样张「含（√）磁性」由此被覆盖）；
+     ② A21「提货地址：____ 联系人+电话：____ 提货日期：」——只写提货地址，
+        不固化任何第三方手机号（原线上模板写死了思诺仓地址与员工电话）。 */
+  /* v1.9.42：按 run 结构替换文本（保留每段字体与下划线填写线）。
+     整串赋值会把 A26 的 richText 结构压成单 run（甚至写成空），故按 run 逐段处理。 */
+  function _applyRunsInPlace(cell, fn) {
+    var v = cell.value;
+    var runs = (v && v.richText) ? v.richText.map(function (r) { return { text: String(r.text == null ? '' : r.text), font: r.font }; }) : null;
+    var full = runs ? runs.map(function (r) { return r.text; }).join('') : String(v == null ? '' : v);
+    if (!full) return false;
+    var idx = 0;
+    var bracket = function (all, l, inner, r) {
+      idx++;
+      var mark = fn.markOf(idx);
+      return mark ? (l + ' √ ' + r) : (l + '    ' + r);
+    };
+    if (runs) {
+      runs.forEach(function (run) { run.text = run.text.replace(/([（(])([^）)]*)([）)])/g, bracket); });
+    } else {
+      full = full.replace(/([（(])([^）)]*)([）)])/g, bracket);
+    }
+    // 类型文字插到「含哪类：」所在 run 之后的下一个 run 开头（保住填写线样式）
+    if (fn.text && fn.anchor) {
+      if (runs) {
+        for (var i = 0; i < runs.length; i++) {
+          if (runs[i].text.indexOf(fn.anchor) >= 0) {
+            if (runs[i + 1]) runs[i + 1].text = fn.text + runs[i + 1].text;
+            else runs[i].text = runs[i].text + fn.text;
+            break;
+          }
+        }
+      } else {
+        full = full.replace(/(含哪类：)(\s*)(?=不含)/, function (m, lbl, sp) { return lbl + fn.text + sp; });
+      }
+    }
+    if (runs) {
+      cell.value = runs;
+      if (!cellString(cell)) cell.value = runs.map(function (r) { return r.text; }).join('');   // 兜底：结构赋值失败则降级为纯文本
+    } else {
+      cell.value = full;
+    }
+    return true;
+  }
+
+  function _fillSinotekSpecialCells(ws, data) {
+    var n = 0;
+    // ① A26 货物属性：普货→勾「不含」；含电池/磁性等→勾「含」并写类型
+    try {
+      var c26 = ws.getCell('A26');
+      var t26 = cellString(c26) || '';
+      if (t26 && t26.indexOf('含哪类') >= 0) {
+        var v26 = String((data && data.cargoNature) || '').trim();
+        var general = !v26 || /普货/.test(v26);
+        var hit = _applyRunsInPlace(c26, {
+          markOf: function (i) { return (i === 1) ? !general : general; },   // 第1括号=含，第2括号=不含
+          text: general ? '' : v26,
+          anchor: '含哪类'
+        });
+        if (hit) n++;
+      }
+    } catch (e26) {}
+    // ② A21 提货地址：只写地址，联系人/日期留白（清掉模板写死的第三方手机号）
+    try {
+      var c21 = ws.getCell('A21');
+      var t21 = cellString(c21) || '';
+      if (t21 && t21.indexOf('提货地址') >= 0) {
+        var v21 = String((data && data.pickupTrucking) || '').trim();
+        var t21b = String(t21).replace(/(提货地址：)(\s*)/, function (m, lbl, sp) { return lbl + (v21 ? v21 + '  ' : '') + sp; });
+        var hit2 = false;
+        if (t21b !== t21) { c21.value = t21b; hit2 = true; }
+        if (hit2) n++;
+      }
+    } catch (e21) {}
     return n;
   }
 
@@ -4045,6 +4135,7 @@
     // v1.6.33（仅订舱单）：复选框组文本符号 ☑/☐（KLN 型指纹模板；放最后，自守卫=格值仍等于标签原文才写）
     if (IS_BOOKING) {
       try { applyCheckboxGroups(ws, data); } catch (e) {}
+      try { _fillSinotekSpecialCells(ws, data); } catch (eSn) {}   // v1.9.42 思诺 A21/A26
     }
     // v1.7.0：表单级占位符断言——标签/明细/预设填充后，凡被覆写的占位格按登记值恢复
     if (IS_BOOKING) {
@@ -4692,7 +4783,10 @@
           { key: 'docsAttach', label: '随附单证（可多选）', type: 'multi', options: ['Packing List', 'Commercial Invoice', 'Consular Invoice'] }
         ],
         SINOTEK: [
-          { key: 'docsCustoms', label: '是否有报关资料', type: 'select', options: ['有', '无'], def: '无' }
+          { key: 'docsCustoms', label: '是否有报关资料', type: 'select', options: ['有', '无'], def: '无' },
+          /* v1.9.42：清模板样张 √ 后补两个驱动字段（原模板 A23 风险确认 / A26 货物属性） */
+          { key: 'riskConfirm', label: '出口管制物料风险确认（不涉及自原承担风险）', type: 'select', options: ['确认', '不确认'], def: '' },
+          { key: 'cargoNature', label: '货物属性（含电池/磁性等敏感货）', type: 'select', options: ['普货', '含电池', '磁性', '液体/粉末', '马达', '危险品'], def: '普货' }
         ],
         HARVEST: [
           { key: 'cargoNature', label: '货物属性（敏感货申报）', type: 'select', options: ['普货', '含电池', '磁性', '液体/粉末', '马达', '危险品'], def: '普货' }
