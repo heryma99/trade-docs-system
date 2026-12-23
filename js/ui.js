@@ -915,6 +915,9 @@
 
   var pkQ = '';
 
+  // v1.9.38 模板库搜索词与类型筛选（模块级，跨重渲染保留）
+  var tplQ = '', tplKindQ = '';
+
   // v1.9.15 级联辅助：收集引用指定订单的单证（发票/订舱，documents.orderIds 含任一订单即命中）
   async function docsOfOrders(orderIds) {
     if (!orderIds || !orderIds.length) return { docs: [], label: '' };
@@ -3407,7 +3410,8 @@
 
     var ts = await db.all('templates');
 
-
+    // v1.9.38 模板库搜索：类型中文标签（与列表下拉一致）
+    var _tplKindLabel = { invoice: '发票', booking: '订舱单', booking_word: '订舱单', packing: '装箱单', declare: '申报', asn: 'ASN' };
 
     ts.sort(function (a, b) { return (a.kind + a.name) < (b.kind + b.name) ? -1 : 1; });
 
@@ -3449,7 +3453,10 @@
 
 
 
-      return '<tr><td>' + esc(t.name) + (t.builtin ? ' <span class="badge gray">内置</span>' : '') + (isWord ? ' <span class="badge gray">' + _fmtBadge + '</span>' : '') + '</td>' +
+      // v1.9.38 搜索 haystack：名称 + 物流商 + 类型中文/kind + 状态 + 文件名
+      var _tkl = _tplKindLabel[t.kind] || t.kind || '';
+      var _hay = esc([t.name, t.carrier, _tkl, t.kind, t.status === 'active' ? '启用' : '停用', t.fileName || ''].join(' ').toLowerCase());
+      return '<tr data-hay="' + _hay + '" data-kind="' + esc(_tkl) + '"><td>' + esc(t.name) + (t.builtin ? ' <span class="badge gray">内置</span>' : '') + (isWord ? ' <span class="badge gray">' + _fmtBadge + '</span>' : '') + '</td>' +
 
 
 
@@ -3540,7 +3547,16 @@
 
 
 
-    return (uploadCard ? uploadCard + '<br>' : '') + '<h2>模板库</h2><div class="card"><h3>上传新模板</h3><div class="form-grid">' +
+    // v1.9.38 模板库搜索栏（首屏可见：标题下方、上传卡片之前）
+    return '<h2>模板库</h2>' +
+      '<div class="card" style="padding:12px 16px"><div class="toolbar" style="margin-bottom:0">' +
+      '<input id="tp-q" type="text" placeholder="搜索：名称 / 物流商 / 类型 / 状态（空格分词，如 AIT 订舱）" value="' + esc(tplQ) + '" style="width:320px">' +
+      '<select id="tp-kind-q" style="padding:6px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">' +
+      ['', '发票', '订舱单', '装箱单', '申报', 'ASN'].map(function (k) { return '<option value="' + k + '"' + (tplKindQ === k ? ' selected' : '') + '>' + (k || '全部类型') + '</option>'; }).join('') +
+      '</select>' +
+      '<span id="tp-count" class="hint" style="margin:0"></span>' +
+      '<button class="btn sm ghost" id="tp-q-clear" style="display:none">清空</button></div></div>' +
+      (uploadCard ? uploadCard + '<br>' : '') + '<div class="card"><h3>上传新模板</h3><div class="form-grid">' +
 
 
 
@@ -3573,7 +3589,8 @@
 
 
 
-      (rows || '<tr><td colspan="6" class="empty">暂无模板</td></tr>') + '</table></div>';
+      (rows || '<tr><td colspan="6" class="empty">暂无模板</td></tr>') + '</table>' +
+      '<div id="tp-empty" class="hint" style="display:none;text-align:center;padding:14px 0"></div></div>';
 
 
 
@@ -3583,7 +3600,33 @@
 
   BINDERS.templates = function () {
 
-
+    // v1.9.38 模板库搜索：逐字实时过滤（DOM 级，不整页重渲染、不丢焦点）+ 空格分词 AND + 类型下拉
+    var _q = document.getElementById('tp-q'), _k = document.getElementById('tp-kind-q');
+    var _clr = document.getElementById('tp-q-clear'), _cnt = document.getElementById('tp-count'), _emp = document.getElementById('tp-empty');
+    var _applyTplFilter = function () {
+      var raw = (_q ? _q.value : tplQ || '').trim().toLowerCase();
+      var terms = raw ? raw.split(/\s+/).filter(Boolean) : [];
+      var kv = _k ? _k.value : (tplKindQ || '');
+      var trs = document.querySelectorAll('tr[data-hay]');
+      var n = 0;
+      trs.forEach(function (tr) {
+        var hay = tr.getAttribute('data-hay') || '';
+        var hit = terms.every(function (t) { return hay.indexOf(t) >= 0; }) && (!kv || tr.getAttribute('data-kind') === kv);
+        tr.style.display = hit ? '' : 'none';
+        if (hit) n++;
+      });
+      if (_cnt) _cnt.textContent = (terms.length || kv) ? ('共 ' + trs.length + ' 条，命中 ' + n + ' 条') : ('共 ' + trs.length + ' 条模板');
+      if (_clr) _clr.style.display = (terms.length || kv) ? '' : 'none';
+      if (_emp) {
+        var none = (terms.length || kv) && !n;
+        _emp.style.display = none ? 'block' : 'none';
+        if (none) _emp.textContent = '无匹配模板' + (raw ? '「' + (_q ? _q.value.trim() : raw) + '」' : '') + (kv ? '（类型：' + kv + '）' : '');
+      }
+    };
+    if (_q) { _q.value = tplQ; _q.oninput = function () { tplQ = this.value; _applyTplFilter(); }; }
+    if (_k) { _k.value = tplKindQ; _k.onchange = function () { tplKindQ = this.value; _applyTplFilter(); }; }
+    if (_clr) _clr.onclick = function () { tplQ = ''; tplKindQ = ''; if (_q) _q.value = ''; if (_k) _k.value = ''; _applyTplFilter(); if (_q) _q.focus(); };
+    _applyTplFilter();
 
     document.getElementById('tp-upload').onclick = async function () {
 
@@ -3651,11 +3694,8 @@
 
           toast('模板已上传（原样保存，仅支持下载填写）', 'ok');
 
-
-
+          tplQ = ''; tplKindQ = ''; // v1.9.38 上传成功后清空搜索筛选，避免新模板被旧词隐藏
           render();
-
-
 
           return;
 
@@ -3719,8 +3759,7 @@
 
         toast('模板已上传：扫描到 ' + scan.fields.length + ' 个表头字段 + ' + scan.itemFields.length + ' 个明细字段', 'ok');
 
-
-
+        tplQ = ''; tplKindQ = ''; // v1.9.38 上传成功后清空搜索筛选，避免新模板被旧词隐藏
         render();
 
 
