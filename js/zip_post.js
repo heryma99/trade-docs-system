@@ -590,9 +590,23 @@
           rep.renamed += newRels.length;
 
           // <controls> 块里的 r:id 同步改写
+          /* ★ v1.9.46 修 BUG：原实现用「串行 split/join 逐个 replace」改 r:id，
+             当新分配的 rId 与「后续待替换的旧 rId」重名时会被二次改写 → 级联污染。
+             真实案例（RXO 19 个 ActiveX 复选框）：
+               源 rels 顺序 rId9,rId8,rId7,rId6,rId5,rId4,rId21,rId20… → 新分配 rId5,rId6,rId7,rId8,rId9,rId10,rId11,rId12…
+               串行 replace 后 19 个 control 的 r:id 出现 8 个重复（rId22×2 / rId9×2 / rId8×2 / rId21×2 / rId20×2 / rId19×2 / rId18×2 / rId17×2），
+               19 个控件只剩 11 个指向唯一 ctrlProp → Excel 直接拒绝打开该文件（Workbooks.Open 抛"Open 方法无效"）。
+             修法：单次遍历 + 占位符，一次性完成映射，杜绝二次改写。 */
           var newCtl = ctlM[0];
-          Object.keys(map).forEach(function (o) {
-            newCtl = newCtl.split('r:id="' + o + '"').join('r:id="' + map[o] + '"');
+          /* 第一遍：只把 r:id 的「值」换成占位符（保留 r:id=" 前缀本身），
+             否则第二遍回填时会把前缀重复拼成 r:id="r:id="rId10"" 这种坏 XML。 */
+          newCtl = newCtl.replace(/(r:id=")(rId\d+)(")/g, function (mm, pre, oldRef, post) {
+            if (!map[oldRef]) return mm;
+            return pre + '__CtlRid' + oldRef + '__' + post;
+          });
+          /* 第二遍：占位符 → 真实新 rId */
+          newCtl = newCtl.replace(/__CtlRid(rId\d+)__/g, function (mm, oldRef) {
+            return (map[oldRef] || oldRef);
           });
           rep.ctrl += (newCtl.match(/<control\b/g) || []).length;
 
@@ -600,6 +614,26 @@
           var oOut = /<legacyDrawing [^>]*\/>/.test(oXml)
             ? oXml.replace(/(<legacyDrawing [^>]*\/>)/, '$1' + newCtl)
             : oXml.replace('</worksheet>', newCtl + '</worksheet>');
+
+          /* ★ v1.9.46 修 BUG3：worksheet 根元素缺命名空间声明 → Excel 拒绝打开。
+             ExcelJS 输出的 <worksheet> 只声明了 xmlns / xmlns:r / xmlns:mc / xmlns:x14ac，
+             而搬进来的 <controls> 里每个控件都是
+               <mc:AlternateContent><mc:Choice Requires="x14"><control ...>
+               —— Requires="x14" 引用的前缀在根元素上未定义（ExcelJS 从没见过 ActiveX 控件），
+               XML 层面即「未声明前缀」→ Excel 解析 sheet1.xml 直接失败（Workbooks.Open 抛
+               "Open 方法无效"，且不会提示修复）。
+             同理 <controlPr> 内的锚点用 <xdr:col>/<xdr:row>，也需要 xmlns:xdr。
+             修法：注入 controls 前，检查根元素声明，缺则补上（不改其他内容）。 */
+          oOut = oOut.replace(/<worksheet\b([^>]*)>/, function (whole, attrs) {
+            var a = attrs;
+            if (!/xmlns:x14=/.test(a)) {
+              a += ' xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"';
+            }
+            if (!/xmlns:xdr=/.test(a)) {
+              a += ' xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"';
+            }
+            return '<worksheet' + a + '>';
+          });
           setText(E, oPath, oOut);
           setText(E, oRelPath, rO.replace('</Relationships>', newRels.join('') + '</Relationships>'));
         }
@@ -621,6 +655,8 @@
           var dOut = await readEntry(E, dTarget);
           if (dOut === null) continue;
           if (/<xdr:sp[\s>]/.test(dOut)) continue;   // 已有控件 → 跳过
+          /* ★ v1.9.46：drawing 里的 <a14:compatExt spid> 保持源模板原值不动
+             （它必须与 VML 里控件 shape 的 o:spid 一致；控件链一个字节都不改）。 */
           setText(E, dTarget, dOut.replace('</xdr:wsDr>', ex.blocks.join('') + '</xdr:wsDr>'));
           rep.sp += ex.blocks.length;
         }
@@ -642,6 +678,7 @@
           if (vO.indexOf('_x0000_t201') === -1) {
             var st = (vS.match(/<v:shapetype[^>]*_x0000_t201[\s\S]*?<\/v:shapetype>/) || [])[0] || '';
             var shapes = vS.match(/<v:shape[^>]*type="#_x0000_t201"[\s\S]*?<\/v:shape>/g) || [];
+            /* ★ v1.9.46：控件 shape 的 o:spid 保持源模板原值不动（与 drawing compatExt 必须一致）。 */
             var add = st + shapes.join('');
             if (add) {
               setText(E, vTarget, vO.replace(/<\/xml>\s*$/, add + '</xml>'));
@@ -655,6 +692,51 @@
             if (vrb) { setBytes(E, vRel, vrb); rep.vmlRels++; }
           }
         }
+
+        /* ★ v1.9.46 修 BUG2：VML 形状 id 撞号（放在 B5 之后执行 —— 必须等控件形状注入完毕，
+           才能拿到最终占用的 id 段，避免改出的新号又与刚注入的控件号相撞）。
+           ExcelJS 重建 VML 时把「单元格批注」形状编成 _x0000_s1025.._x0000_s1034，
+           而源模板 ActiveX 复选框的 o:spid 用的正是同一段（_x0000_s1025 起）
+           → 同一 VML 内出现两套同号形状，Excel 打开时形状归属错乱（预览里复选框缺失/错位）。
+           ★ 修法（反向、最小侵入）：控件链一个字节都不动，只把「输出 VML 里由 ExcelJS 生成的批注形状」
+             的 id 改到空闲段。理由：
+               ① 批注形状的 id 不被任何部件引用（批注与格子的对应靠 <x:ClientData> 里的 Row/Column 锚点，
+                  comments1.xml 也只按 cell ref 索引），改 id 无副作用；
+               ② 控件的 o:spid 是 drawing↔VML 的关联键（drawing 的 <a14:compatExt spid> 必须一致），
+                  改它需三处同步（VML o:spid / drawing compatExt / 源模板里只有 id 没有 o:spid 的形状），
+                  极易改断 —— 源模板恰好存在 id="_x0000_s1038"（无 o:spid）这种形状，一改就断链。
+             空闲段取「输出 VML 已用 id 的最大值 + 1」起，且跳过已占用号。 */
+        var cmtIdMap = {};
+        try {
+          var vmlOutNow = [];
+          for (var vq in E) if (/^xl\/drawings\/vmlDrawing\d+\.vml$/.test(vq)) vmlOutNow.push(vq);
+          for (var vqi = 0; vqi < vmlOutNow.length; vqi++) {
+            var vqT = await readEntry(E, vmlOutNow[vqi]);
+            if (!vqT) continue;
+            var used = {};
+            (vqT.match(/_x0000_s(\d+)/g) || []).forEach(function (mm) {
+              used[mm.match(/_x0000_s(\d+)/)[1]] = true;
+            });
+            var maxUsed = 0;
+            for (var uk in used) { var un = parseInt(uk, 10); if (un > maxUsed) maxUsed = un; }
+            var nextCmt = maxUsed + 1;
+            /* 只改「批注形状」：type="#_x0000_t202" 且带 <x:ClientData ObjectType="Note"> */
+            var outV = vqT.replace(/<v:shape\b([^>]*)>([\s\S]*?)<\/v:shape>/g, function (whole, attrs, body) {
+              if (!/type="#_x0000_t202"/.test(attrs)) return whole;
+              if (!/ObjectType="Note"/.test(body)) return whole;
+              return whole.replace(/id="_x0000_s(\d+)"/, function (mm, n) {
+                while (used[String(nextCmt)]) nextCmt++;
+                var newN = String(nextCmt++);
+                used[newN] = true;
+                cmtIdMap[n] = newN;
+                return 'id="_x0000_s' + newN + '"';
+              });
+            });
+            if (outV !== vqT) setText(E, vmlOutNow[vqi], outV);
+          }
+          rep.cmtIdRemap = Object.keys(cmtIdMap).length;
+        } catch (eCmt) {}
+
 
         // B6) 补回 media（LOGO 等）—— ExcelJS 已保留，但源有新增图时补齐
         for (var mn in srcEntries) {
