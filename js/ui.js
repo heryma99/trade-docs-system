@@ -8004,7 +8004,9 @@
             currencyPay: _bkD.currencyPay, rmbTaxInvoice: _bkD.rmbTaxInvoice,
             pol: _bkD.pol, pod: _bkD.pod,
             /* v1.9.28 RXO：运费支付地（ctrlProp11/12） */
-            freightPayableAt: _bkD.freightPayableAt
+            freightPayableAt: _bkD.freightPayableAt,
+            /* v1.9.41 DETRANS：SPECIAL HANDLING 电池类型（ctrlProp1/2/3 勾选依据） */
+            cargoBattery: _bkD.cargoBattery, batteryQty: _bkD.batteryQty
           } });
         } else {
           await exporter.download(w._wb, fname);

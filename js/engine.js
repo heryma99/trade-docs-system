@@ -1005,7 +1005,11 @@
       name: 'DETRANS', anchor: /NATURE\s*OF\s*GOODS/i, anchorOffset: 1, hsFmt: 'full',
       lines: { perRow: false, cols: { goodsCombined: 'C' }, dims: 'A' },
       singleAnchor: /PACKAGES/i, singleOffset: 2,
-      single: { boxCount: { col: 'A' }, gw: { col: 'C' }, volume: { col: 'I' } }
+      single: { boxCount: { col: 'A' }, gw: { col: 'C' }, volume: { col: 'I' } },
+      /* v1.9.41：恢复 SPECIAL HANDLING 区后，「带电件数」值格落表（J16）。
+         依据：原始模板 I16 = 标签格「带电件数：」（边框 xf28 仅 left=thin），
+               J16 = 填写框（边框 xf29 top+bottom thin）→ 值写 J16。 */
+      extraCells: [{ key: 'batteryQty', col: 'J', row: 16 }]
     },
     {
       name: 'GEODIS', anchor: /first\s*6\s*digits/i, anchorOffset: 1, hsFmt: '6', // 锚点用 GEODIS 独有的 "first 6 digits"（H.S.code 会被 KLN 的 "MARKS & NO.S" 误命中）
@@ -2232,6 +2236,15 @@
         })(_pr);
       }
     } catch (eClr2) {}
+
+    // v1.9.41：preset 额外落格（DETRANS：带电件数 → J16「带电件数：」右侧值格；
+    //   依据：原始模板 I16=标签格(xf28 left=thin)、J16=值格(xf29 top+bottom thin 填写框)）
+    (ps.extraCells || []).forEach(function (ec) {
+      if (!ec || !ec.col || !ec.row) return;
+      var _v = (data && data[ec.key] != null) ? data[ec.key] : ((data && data.meta && data.meta[ec.key] != null) ? data.meta[ec.key] : '');
+      if (_v === '' || _v == null) return;
+      _bkSetCell(ws, ec.row, _colNum(ec.col), String(_v));
+    });
 
     return true;
   }

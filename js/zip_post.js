@@ -331,6 +331,16 @@
             'ctrlProp28.xml': function (d) { return String(d.docsAttach || '').indexOf('POWER OF ATTORNEY') >= 0; },
             'ctrlProp29.xml': function (d) { return String(d.docsAttach || '').indexOf('MSDS') >= 0; }
           },
+          // DETRANS：v1.9.41 恢复 SPECIAL HANDLING 区后的 3 个 ActiveX 复选框。
+          //   实证：原始模板 sheet <controls> shapeId 1031/1032/1033 → rId3/rId4/rId5 → ctrlProp1/2/3，
+          //   锚点行(from row, 0-based) 16/17/18 → 第 17/18/19 行，与单元格文字同行：
+          //   I17「Without Battery」I18「Lithium ION ...」I19「Lithium METAL ...」。
+          //   ★ 这 3 个框的 VML textbox 无自带文字（文字在单元格），故按锚点行 + 同行文字配对，不猜。
+          DETRANS: {
+            'ctrlProp1.xml': function (d) { return String(d.cargoBattery || '').indexOf('Without Battery') >= 0; },
+            'ctrlProp2.xml': function (d) { return String(d.cargoBattery || '').indexOf('Lithium ION') >= 0; },
+            'ctrlProp3.xml': function (d) { return String(d.cargoBattery || '').indexOf('Lithium METAL') >= 0; }
+          },
           // RHENUS：v1.7.7 新增。prop8/9/10=提单类型（COL House 正本/Surrendered 电放/Seaway Bill）；
           //   prop2-7=装运方式条（LCL/CY-CY/CFS-CY/CY-CFS/CY-FO/CFS-CFS）；prop14-16=Port to Port、prop17=Door to Door；
           //   prop1 空白选项、prop11-13 船公司（JRC/Herma/Other-TBA）无系统字段 → 不映射。
