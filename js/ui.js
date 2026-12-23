@@ -3476,10 +3476,10 @@
 
 
 
-        '<td>' + (isWord
-          ? '<button class="btn sm ghost tp-dl" data-id="' + t.id + '">下载</button> '
-          : '<button class="btn sm ghost tp-prev" data-id="' + t.id + '">预览</button> ' +
+        // v1.9.39：所有模板开放「下载原件」（原样 fileBuf，供与上传原件逐字节比对）
+        '<td>' + (isWord ? '' : '<button class="btn sm ghost tp-prev" data-id="' + t.id + '">预览</button> ' +
         '<button class="btn sm ghost tp-map" data-id="' + t.id + '">字段</button> ') +
+        '<button class="btn sm ghost tp-dl" data-id="' + t.id + '">下载</button> ' +
 
 
 
@@ -3772,22 +3772,35 @@
 
 
 
-    // v1.7.8 Word 模板下载（原样 fileBuf → blob 下载）
+    // v1.9.39 原件下载与指纹（原样 fileBuf → blob；SHA-256 便于与上传原件逐字节核对）
+    var _tplSize = function (buf) { return buf instanceof ArrayBuffer ? buf.byteLength : ((buf && buf.length) || 0); };
+    var _tplSha = async function (buf) {
+      try {
+        if (!window.crypto || !crypto.subtle) return '';
+        var d = await crypto.subtle.digest('SHA-256', buf instanceof ArrayBuffer ? buf : new Uint8Array(buf));
+        return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      } catch (e) { return ''; }
+    };
+    var _tplFingerprint = async function (buf) {
+      var sz = _tplSize(buf), fp = await _tplSha(buf);
+      return sz + ' 字节' + (fp ? ' · SHA-256 ' + fp.slice(0, 12) + '…' : '');
+    };
+    var _downloadTpl = async function (t) {
+      var buf = t && t.fileBuf;
+      if (!buf) { toast('模板文件缺失（fileBuf 为空），请重新上传或等待同步', 'err'); return; }
+      var fp = await _tplFingerprint(buf);
+      var _mimes = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+      var _e = (/\.([a-z0-9]+)$/i.exec(t.fileName || '') || [null, 'xls'])[1].toLowerCase();
+      var blob = new Blob([buf], { type: _mimes[_e] || 'application/octet-stream' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = t.fileName || (t.name + '.doc');
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+      toast('已下载原件：' + (t.fileName || t.name) + '（' + fp + '）', 'ok');
+    };
     document.querySelectorAll('.tp-dl').forEach(function (b) {
-      b.onclick = async function () {
-        var t = await db.get('templates', b.dataset.id);
-        var buf = t.fileBuf;
-        if (!buf) { toast('模板文件缺失（fileBuf 为空），请重新上传或等待同步', 'err'); return; }
-        var _mimes = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-        var _e = (/\.([a-z0-9]+)$/i.exec(t.fileName || '') || [null, 'xls'])[1].toLowerCase();
-        var blob = new Blob([buf], { type: _mimes[_e] || 'application/octet-stream' });
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = t.fileName || (t.name + '.doc');
-        document.body.appendChild(a); a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
-        toast('已下载：' + (t.fileName || t.name), 'ok');
-      };
+      b.onclick = async function () { var t = await db.get('templates', b.dataset.id); await _downloadTpl(t); };
     });
 
     document.querySelectorAll('.tp-prev').forEach(function (b) {
@@ -3826,11 +3839,17 @@
 
 
 
-        showModal('<h3>模板预览 · ' + esc(t.name) + '</h3><div style="overflow:auto">' + wbToHtml(wb) + '</div>' +
-
-
-
+        // v1.9.39 原件指纹 + 下载原件（预览为 HTML 渲染视图，核对原件请下载原样 fileBuf）
+        var _fp = await _tplFingerprint(t.fileBuf);
+        showModal('<h3>模板预览 · ' + esc(t.name) + '</h3>' +
+          '<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;padding:7px 10px;margin:8px 0;font-size:12.5px;color:#0c4a6e">' +
+          '<b>原件信息</b>　文件名：' + esc(t.fileName || '(未记录)') + '　｜　' + esc(_fp) +
+          '　<button class="btn sm ghost" id="tp-prev-dl" style="margin-left:8px">⬇ 下载原件</button>' +
+          '<div class="hint" style="margin:4px 0 0">下方为 HTML 渲染视图（非原件），核对格式/复选框/图片请点「下载原件」</div></div>' +
+          '<div style="overflow:auto">' + wbToHtml(wb) + '</div>' +
           '<div style="text-align:right;margin-top:12px"><button class="btn" onclick="TDUI.closeModal()">关闭</button></div>');
+        var _pdl = document.getElementById('tp-prev-dl');
+        if (_pdl) _pdl.onclick = function () { _downloadTpl(t); };
 
 
 
