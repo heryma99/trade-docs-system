@@ -765,6 +765,10 @@
       electrifiedMark: _elec,
       // v1.9.0 补齐：块字段与总量/代码键（docx 与 xlsx 模板共用）
       consigneeBlock: [consignee.name, consignee.address].filter(Boolean).join('\n'),
+      /* v1.9.43：思诺 A2/A8 区标签含 COMPANY NAME/ADDRESS/CONTACT PERSON/TEL NUMBER/EORI NUMBER 五项，
+         原先只写 name+address → 联系人/电话/EORI 全丢。这里给出完整块（仅新键，不改既有键语义）。 */
+      shipperFull: [shipper.name, shipper.address, shipper.contact, shipper.tel].filter(Boolean).join('\n'),
+      consigneeFull: [consignee.name, consignee.address, consignee.contact, consignee.tel, consignee.eori].filter(Boolean).join('\n'),
       notifyBlock: [notify.name, notify.address].filter(Boolean).join('\n'),
       totalGw: Math.round((totals.gw || 0) * 100) / 100,
       totalVolume: Math.round((totals.volume || 0) * 1000) / 1000,
@@ -1263,11 +1267,14 @@
     } },
     { name: 'SINOTEK', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
       B13: 'marks',
-      A2: 'shipper', A8: 'consignee',
+      /* v1.9.43：A2/A8 改用完整块（含联系人/电话/EORI，对应原标签 5 项）； */
+      A2: 'shipperFull', A8: 'consigneeFull',
       A14: 'orderNos@cell:SO:', E15: 'boxCountNum',
       G14: 'nameCn@join: ', G15: 'nameEn@join: ', G16: 'hs@join: ',
-      H14: 'gwNum', N15: 'volumeNum',
-      M14: 'dimsSummary', M15: 'volumeNum' /* v1.9.3 反馈：尺寸/体积未显示（S3/S4） */
+      H14: 'gwNum',
+      /* v1.9.43：尺寸/体积改写原版值格 N14（尺寸，无换行）与 N15:N16（体积，合并格）；
+         原写 M14/M15 会落到窄列并被 wrapText 折成多行碎片（58×3 / 8×37 / 40×3）。 */
+      N14: 'dimsSummary', N15: 'volumeNum'
     } },
     // v1.6.83：存量校准 O1——KLN 与 KEAS 原版（Booking_SI_VGM Form）逐格差分 0 漂移（差分清单 2026-11-11），
     //   补 9 格字段入口；坐标均为合并区主格，静态勾选区（FCL/LCL、提单方式、币种、发票类型）一律不写。
@@ -1494,6 +1501,8 @@
       // v1.9.3：v1.9.0 增量键全部补 valOf 分支（此前缺分支导致 preset 引用返回空——UNITEX H38 案例）
       if (spec === 'notifyBlock') return String(data.notifyBlock || '');
       if (spec === 'consigneeBlock') return String(data.consigneeBlock || '');
+      if (spec === 'shipperFull') return String(data.shipperFull || '');   // v1.9.43：含联系人/电话
+      if (spec === 'consigneeFull') return String(data.consigneeFull || ''); // v1.9.43：含联系人/电话/EORI
       if (spec === 'volDimsSummary') return String(data.volDimsSummary || '');
       if (spec === 'totalCtns') return String(data.totalCtns || '');
       if (spec === 'totalGw') return String(data.totalGw || '');
@@ -3543,6 +3552,16 @@
         if (hit2) n++;
       }
     } catch (e21) {}
+    // ③ N14 尺寸：多箱型换行 → 改单行「 / 」连接（N14 无 wrapText，避免折成碎片行）
+    try {
+      var _isSino = (cellString(ws.getCell('A21')) || '').indexOf('提货地址') >= 0
+        || (cellString(ws.getCell('A26')) || '').indexOf('含哪类') >= 0;
+      if (_isSino) {
+        var c14 = ws.getCell('N14');
+        var t14 = cellString(c14) || '';
+        if (t14 && /[\r\n]/.test(t14)) { c14.value = t14.replace(/[\r\n]+/g, ' / '); n++; }
+      }
+    } catch (e14) {}
     return n;
   }
 
