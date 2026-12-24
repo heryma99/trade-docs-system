@@ -468,8 +468,14 @@
             try {
               if (TICK_RULES[pn](ctrlData)) {
                 var _px = await readEntry(E, _tp);
-                if (_px && _px.indexOf('checked=') < 0) {
-                  setText(E, _tp, _px.replace('<formControlPr ', '<formControlPr checked="Checked" '));
+                if (_px) {
+                  // v1.9.57：勾选态写 ctrlProps 层 —— Excel 【渲染】只认 formControlPr 的 checked
+                  //   （实测：VML 的 <x:Checked> 写对了，渲染仍全部未勾）；Excel 自存的未勾框即
+                  //   「无 checked 属性」，而 checked="Unchecked" 会让 Excel 拒绝打开 → 未命中一律【删除】该属性。
+                  if (_px.indexOf('checked=') >= 0) {
+                    setText(E, _tp, _px.replace(/\s*checked="[^"]*"/, ''));
+                  }
+                  setText(E, _tp, (await readEntry(E, _tp)).replace(/(<formControlPr[^>]*xmlns="[^"]*")/, '$1 checked="Checked"'));
                 }
                 tickedProps.push(pn);
                 rep.ticked = (rep.ticked || 0) + 1;
@@ -477,6 +483,25 @@
             } catch (eTk) {}
           }
         }
+
+        /* v1.9.57：未命中的控件 → 【删除】checked 属性（Excel 原生的「未勾」表达）。
+           注意不能写 checked="Unchecked"：Excel 会直接拒绝打开该工作簿（实测 Workbooks.Open 抛
+           「Open 方法无效」）；Excel 自存的未勾复选框即无 checked 属性。 */
+        try {
+          for (var _pn3 in E) {
+            if (!/^xl\/ctrlProps\/ctrlProp\d+\.xml$/.test(_pn3)) continue;
+            var _hit3 = false;
+            for (var _ti3 = 0; _ti3 < tickedProps.length; _ti3++) {
+              if (_pn3.slice(_pn3.lastIndexOf('/') + 1) === tickedProps[_ti3]) { _hit3 = true; break; }
+            }
+            if (_hit3) continue;
+            var _pu3 = await readEntry(E, _pn3);
+            if (_pu3 && _pu3.indexOf('checked=') >= 0) {
+              setText(E, _pn3, _pu3.replace(/\s*checked="[^"]*"/, ''));
+              rep.unticked = (rep.unticked || 0) + 1;
+            }
+          }
+        } catch (eUn3) {}
 
         // B2) [Content_Types].xml 补 activeX/ctrlProp Override
         try {
@@ -550,6 +575,35 @@
               var _tg = (_relM[_rid] || '').split('/').pop();
               if (_tg) _anchorByProp[_tg] = { c: _c, co: Math.round(_co / 9525), r: _r, ro: Math.round(_ro / 9525) };
             });
+            /* v1.9.57：预建【控件顺序索引】——源 sheet <controls> 顺序 ↔ rels 的 ctrlProp 名 ↔ VML Checkbox 形状顺序 */
+            var _ctlPropOrder = [];
+            try {
+              var _so = _srcSheet.match(/<control\b[^>]+r:id="(rId\d+)"[^>]*>/g) || [];
+              for (var _soi = 0; _soi < _so.length; _soi++) {
+                var _srid = (_so[_soi].match(/r:id="(rId\d+)"/) || [])[1];
+                var _stg = (_relM[_srid] || '').split('/').pop();
+                if (_stg) _ctlPropOrder.push(_stg);
+              }
+            } catch (eOrd) {}
+            var _cbShapeOrder = [];
+            var _propsByRC = {}, _shapesByRC = {};
+            for (var _pk in _anchorByProp) {
+              var _pa = _anchorByProp[_pk];
+              var _g = _pa.r + ',' + _pa.c;
+              (_propsByRC[_g] = _propsByRC[_g] || []).push({ prop: _pk, co: _pa.co, ord: 0, hit: false, used: false });
+            }
+            for (var _gk in _propsByRC) {
+              _propsByRC[_gk].sort(function (x, y) { return x.co - y.co; });
+              for (var _gi = 0; _gi < _propsByRC[_gk].length; _gi++) _propsByRC[_gk][_gi].ord = _gi;
+            }
+            for (var _tk in tickedProps) {
+              var _ta = _anchorByProp[tickedProps[_tk]];
+              if (!_ta) continue;
+              var _tg2 = _ta.r + ',' + _ta.c;
+              for (var _gi2 = 0; _gi2 < (_propsByRC[_tg2] || []).length; _gi2++) {
+                if (_propsByRC[_tg2][_gi2].prop === tickedProps[_tk]) _propsByRC[_tg2][_gi2].hit = true;
+              }
+            }
             for (var vv3 in E) {
               if (!/^xl\/drawings\/vmlDrawing\d+\.vml$/.test(vv3)) continue;
               var _vx = await readEntry(E, vv3);
@@ -563,18 +617,49 @@
                 var _an = (_cd[1].match(/<x:Anchor>([^<]+)<\/x:Anchor>/) || [])[1];
                 if (!_an) continue;
                 var _p = _an.split(',').map(function (x) { return parseInt(x, 10); });
+                _cbShapeOrder.push(si3);
+                var _gsh = _p[2] + ',' + _p[0];
+                (_shapesByRC[_gsh] = _shapesByRC[_gsh] || []).push({ idx: si3, co: _p[1], ord: 0 });
+                if (_shapesByRC[_gsh].length > 1) {
+                  _shapesByRC[_gsh].sort(function (x, y) { return x.co - y.co; });
+                  for (var _oi = 0; _oi < _shapesByRC[_gsh].length; _oi++) _shapesByRC[_gsh][_oi].ord = _oi;
+                }
                 var _hit = null;
                 for (var tp2 = 0; tp2 < tickedProps.length; tp2++) {
                   var _a2 = _anchorByProp[tickedProps[tp2]];
                   if (_a2 && _a2.r === _p[2] && _a2.c === _p[0] && Math.abs(_a2.co - _p[1]) <= 2 && Math.abs(_a2.ro - _p[3]) <= 2) { _hit = tickedProps[tp2]; break; }
                 }
+                /* v1.9.57：精确配对失败时按「控件顺序索引」兜底 ——
+                   controlPr 锚点（EMU 相对格偏移）与 VML x:Anchor（像素偏移）并非同一坐标源，
+                   带文字的控件两者可差数十像素（RSD 的 D24 Yes/No 实测差 44px）→ 精确匹配全部落空。
+                   兜底：源模板 sheet <controls> 的出现顺序 ↔ rels 的 ctrlProp 顺序 ↔ VML Checkbox 形状顺序
+                   三者一致（实测 RSD 12 个完全同序），按索引配对；数量不等时不做索引兜底。 */
+                if (!_hit) {
+                  var _grp = _p[2] + ',' + _p[0];
+                  var _cands = _propsByRC[_grp] || [];
+                  var _sib = (_shapesByRC[_grp] || []).filter(function (x) { return x.idx === si3; });
+                  if (_cands.length && _sib.length) {
+                    var _sibSorted = _shapesByRC[_grp].slice().sort(function (x, y) { return x.co - y.co; });
+                    var _sOrd = -1;
+                    for (var _q1 = 0; _q1 < _sibSorted.length; _q1++) if (_sibSorted[_q1].idx === si3) { _sOrd = _q1; break; }
+                    var _pOrd = -1;
+                    for (var _q2 = 0; _q2 < _cands.length; _q2++) if (_cands[_q2].ord === _sOrd) { _pOrd = _q2; break; }
+                    if (_pOrd >= 0 && _cands[_pOrd].hit) { _hit = _cands[_pOrd].prop; }
+                  }
+                }
                 if (_hit && !/<x:Checked>1<\/x:Checked>/.test(_cd[1])) {
-                  var _newSh = _sh.replace(/(<x:ClientData ObjectType="Checkbox">)/, '$1<x:Checked>1</x:Checked>');
-                  // 已有 <x:Checked>0</x:Checked> 时改为 1（模板默认未勾 → 命中即勾）
-                  _newSh = _newSh.replace(/<x:Checked>0<\/x:Checked>/g, '');
-                  _vx = _vx.split(_sh).join(_newSh);
-                  _vmod = true;
-                  rep.vmlTicked = (rep.vmlTicked || 0) + 1;
+                  // v1.9.57：命中 → 把【原位】<x:Checked>0</x:Checked> 改为 1；
+                  //   若模板未带该元素则不插入 —— 往 <x:ClientData> 开头插入 <x:Checked> 会破坏
+                  //   ClientData 子元素顺序，Excel 直接拒开文件（实测）。
+                  var _newSh = _sh;
+                  if (/<x:Checked>0<\/x:Checked>/.test(_newSh)) {
+                    _newSh = _newSh.replace(/<x:Checked>0<\/x:Checked>/, '<x:Checked>1</x:Checked>');
+                  }
+                  if (_newSh !== _sh) {
+                    _vx = _vx.split(_sh).join(_newSh);
+                    _vmod = true;
+                    rep.vmlTicked = (rep.vmlTicked || 0) + 1;
+                  }
                 }
               }
               if (_vmod) setText(E, vv3, _vx);
