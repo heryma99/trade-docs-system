@@ -4686,13 +4686,15 @@
       { path: 'pod', label: '目的港' },
       { path: 'currency', label: '币种' }
     ],
+    /* v1.9.51：订舱单必填只保留「委托号 / 托运人 / 收货人」。
+       起运港 POL / 目的港 POD / 运费条款 按 v1.9.19 统一为「非必填 + 默认为空」——
+       v1.9.19 只改了输入页的拦截与「选填」文案，漏改本清单，
+       导致 step3 校验页按旧清单判定并误报「必填字段缺失: 起运港, 目的港, 运费条款」。
+       发票类清单不动（v1.9.19：发票向导不动）。 */
     booking: [
       { path: 'invoiceNo', label: '委托号' },
       { path: 'shipper.name', label: '托运人' },
-      { path: 'consignee.name', label: '收货人' },
-      { path: 'pol', label: '起运港' },
-      { path: 'pod', label: '目的港' },
-      { path: 'freightTerms', label: '运费条款' }
+      { path: 'consignee.name', label: '收货人' }
     ],
     packing: [
       { path: 'totals.boxCount', label: '总箱数' },
