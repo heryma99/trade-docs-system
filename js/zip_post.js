@@ -354,6 +354,34 @@
             'ctrlProp6.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('PREPAID') >= 0; },
             'ctrlProp8.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; }
           },
+          /* RSD：v1.9.57 重建后恢复原模板 12 个 ActiveX 复选框。
+             实证（Excel COM + sheet <controls> 锚点 + VML 文字三重交叉，勿凭 shape 名猜——
+             模板内 shape 名重复，如「Check Box 10」既出现在 D24 又出现在 M38）：
+               ctrlProp1  shapeId 1026  锚点 C24（右）  VML 'No'   → 航司加签 No    ★不映射（人工）
+               ctrlProp2  shapeId 1027  锚点 C24（左）  VML 'Yes'  → 航司加签 Yes   ★不映射（人工）
+               ctrlProp3  shapeId 1028  锚点 E16        'To be prepaid 预付'   → 其他运费 预付
+               ctrlProp4  shapeId 1029  锚点 E17        'To be collected 到付' → 其他运费 到付
+               ctrlProp5  shapeId 1030  锚点 E13        'To be prepaid 预付'   → 空运费 预付
+               ctrlProp6  shapeId 1031  锚点 E14        'To be collected 到付' → 空运费 到付
+               ctrlProp7  shapeId 1032  锚点 B38        （无文字，同行 A39）→ Packing List 装箱单
+               ctrlProp8  shapeId 1033  锚点 D38        （无文字，同行 D39）→ Commercial Invoice 发票
+               ctrlProp9  shapeId 1034  锚点 I38        （无文字，同行 F39）→ Certificate of Origin 产地证
+               ctrlProp10 shapeId 1035  锚点 L38        （无文字，同行 K39）→ Consular Invoice 领事证
+               ctrlProp11 shapeId 1036  锚点 B39  '是'  → 委托报关「是」
+               ctrlProp12 shapeId 1037  锚点 C40  '是'  → 委托提货「是」
+             按用户拍板：空运费与「其他运费」两组同步同一 freightTerms；航司加签无数据源 → 保留人工勾（红线 49）。 */
+          RSD: {
+            'ctrlProp3.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('PREPAID') >= 0; },
+            'ctrlProp4.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; },
+            'ctrlProp5.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('PREPAID') >= 0; },
+            'ctrlProp6.xml': function (d) { return String(d.freightTerms || '').toUpperCase().indexOf('COLLECT') >= 0; },
+            'ctrlProp7.xml': function (d) { return String(d.docsAttach || '').indexOf('Packing List') >= 0; },
+            'ctrlProp8.xml': function (d) { return String(d.docsAttach || '').indexOf('Commercial Invoice') >= 0; },
+            'ctrlProp9.xml': function (d) { return String(d.docsAttach || '').indexOf('Certificate of Origin') >= 0; },
+            'ctrlProp10.xml': function (d) { return String(d.docsAttach || '').indexOf('Consular Invoice') >= 0; },
+            'ctrlProp11.xml': function (d) { return String(d.entrustCustoms || '') === '委托报关'; },
+            'ctrlProp12.xml': function (d) { return String(d.entrustPickup || '') === '是'; }
+          },
           // RHENUS：v1.7.7 新增。prop8/9/10=提单类型（COL House 正本/Surrendered 电放/Seaway Bill）；
           //   prop2-7=装运方式条（LCL/CY-CY/CFS-CY/CY-CFS/CY-FO/CFS-CFS）；prop14-16=Port to Port、prop17=Door to Door；
           //   prop1 空白选项、prop11-13 船公司（JRC/Herma/Other-TBA）无系统字段 → 不映射。
@@ -596,7 +624,7 @@
                源 rels 顺序 rId9,rId8,rId7,rId6,rId5,rId4,rId21,rId20… → 新分配 rId5,rId6,rId7,rId8,rId9,rId10,rId11,rId12…
                串行 replace 后 19 个 control 的 r:id 出现 8 个重复（rId22×2 / rId9×2 / rId8×2 / rId21×2 / rId20×2 / rId19×2 / rId18×2 / rId17×2），
                19 个控件只剩 11 个指向唯一 ctrlProp → Excel 直接拒绝打开该文件（Workbooks.Open 抛"Open 方法无效"）。
-             修法：单次遍历 + 占位符，一次性完成映射，杜绝二次改写。【红线 83：zip_post 三缺陷 BUG1】 */
+             修法：单次遍历 + 占位符，一次性完成映射，杜绝二次改写。 */
           var newCtl = ctlM[0];
           /* 第一遍：只把 r:id 的「值」换成占位符（保留 r:id=" 前缀本身），
              否则第二遍回填时会把前缀重复拼成 r:id="r:id="rId10"" 这种坏 XML。 */
@@ -615,7 +643,7 @@
             ? oXml.replace(/(<legacyDrawing [^>]*\/>)/, '$1' + newCtl)
             : oXml.replace('</worksheet>', newCtl + '</worksheet>');
 
-          /* ★ v1.9.46 修 BUG3（红线 83：zip_post 三缺陷 BUG3）：worksheet 根元素缺命名空间声明 → Excel 拒绝打开。
+          /* ★ v1.9.46 修 BUG3：worksheet 根元素缺命名空间声明 → Excel 拒绝打开。
              ExcelJS 输出的 <worksheet> 只声明了 xmlns / xmlns:r / xmlns:mc / xmlns:x14ac，
              而搬进来的 <controls> 里每个控件都是
                <mc:AlternateContent><mc:Choice Requires="x14"><control ...>
@@ -759,6 +787,27 @@
           rep.tag = _tag;
         }
       } catch (eK) {}
+
+      /* C2) v1.9.57 Excel 拒开根因兜底：清除指向【外部工作簿】的 definedNames。
+         模板的命名常含 '[1]海运'!$A$3 这类跨工作簿引用（模板作者在多 sheet 母表里定义的填写区），
+         而 ExcelJS 重写 xlsx 时会丢弃 xl/externalLinks/* 部件却保留这些命名 →
+         输出文件出现【悬空外部引用】→ Excel 直接拒绝打开（无修复提示，Workbooks.Open 抛
+         "Open 方法无效"）。实测：去掉这些命名后产物可正常打开，保留则必然打不开。
+         本兜底对所有承运商生效（线上另检出 ASN / RHENUS / msecxi8m_bpvzhv / raw_ait 同类隐患）。 */
+      try {
+        var _dnE = await readEntry(E, 'xl/workbook.xml');
+        if (_dnE !== null && _dnE !== undefined && _dnE.indexOf('<definedNames>') >= 0) {
+          var _dnRemoved = 0;
+          var _dnNew = String(_dnE).replace(/<definedName[^>]*>[^<]*\[\d+\][^<]*<\/definedName>/g, function (mm) {
+            _dnRemoved++;
+            return '';
+          });
+          if (_dnRemoved > 0) {
+            setText(E, 'xl/workbook.xml', _dnNew);
+            rep.extDnRemoved = _dnRemoved;
+          }
+        }
+      } catch (eDn) {}
 
       E.__report = rep;
       return await rezip(E, codec);

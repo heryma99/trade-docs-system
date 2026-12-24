@@ -970,7 +970,7 @@
     return false;
   }
 
-  /** v1.6.19（仅订舱单专用）：明细块是否为「单值网格」【红线 84】——列纵向合并贯穿明细块（如 Aramex
+  /** v1.6.19（仅订舱单专用）：明细块是否为「单值网格」——列纵向合并贯穿明细块（如 Aramex
    *  A21:A22 / B21:C22 / G21:H22 / I21:K22），模板意图就是每列只有一个值。 */
   function _isMergedValueGrid(ws, itemsRow, slots) {
     if (!ws || !itemsRow || itemsRow < 1 || !slots || slots < 2) return false;
@@ -1100,8 +1100,30 @@
       /* v1.9.3 反馈修复：A38 唛头（以填写为准，原漏配导致唛头写错位覆盖原信息）+ H38 体积尺寸（未显示） */
       A38: 'marks', H38: 'volDimsSummary'
     } },
-    { name: 'RSD', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
-      A3: 'shipper', A9: 'consignee', E23: 'flight', G23: 'remark', D27: 'nameDesc', H27: 'gwNum'
+    { name: 'RSD', mode: 'air', extraFields: [
+      { key: 'flight', label: '航班号', type: 'text' },
+      { key: 'pickupTrucking', label: '提货地址/联系人/时间（选填）', type: 'text',
+        def: '提货地址：东莞市厚街镇恒通路6号达科动力产业园3号楼6楼\n联系人：赵华龙 13265062595\n提货时间：周一-周六 9:00-11:30 14:00-17:00' },
+      { key: 'entrustCustoms', label: '是否委托报关', type: 'select', options: ['委托报关', '自行报关'], def: '委托报关' },
+      { key: 'entrustPickup', label: '是否委托提货', type: 'select', options: ['是', '否'], def: '是' }
+    ], noFill: [
+      /* v1.9.57 RSD 重建：noFill 保护标签格与被通用填充误写的目标格——
+         ① A2「From Shipper…」是标签格，但其【右侧首格 = F2】（承运商抬头区）会被
+            fillByFieldLabels 的 fallback 当作值格写入托运人地址（导出件实证：F2=托运人地址）；
+         ② A23「Name of Carrier 航机」被 buildLabelMap 误识别为 consignee.name 标签 →
+            收货人名被写入其右侧首格 B23（值区）→ B23/C23 一并 noFill；
+         ③ A14「NOTIFY PARTY 通知人」、D23「Flight date 航班日期」、F23「Special Instructions: 附注：」、
+            D27 红字必填提示、L27「体积/尺寸」提示、E40「提货地址：」、E41「联系方式：」为标签格；
+         ④ A39/D39/F39/K39 为随附单证选项格（真实 ActiveX 控件承载勾选，不再写文本符号）。 */
+      'A2', 'F2', 'A14', 'A23', 'B23', 'C23', 'A24', 'D23', 'F23', 'D27', 'L27', 'E40', 'E41', 'A39', 'D39', 'F39', 'K39'
+    ], cells: {
+      /* v1.9.57：按重建后的标签/值分离坐标重定（原坐标 E23/G23/D27 三处压在标签格上，
+         D23「Flight date」曾被 CX880 覆盖；F2 曾被写入托运人地址）。 */
+      A3: 'shipper', A9: 'consignee', A15: 'notifyBlock',
+      A20: 'pol', D20: 'pod',
+      A24: 'flight',
+      A27: 'marks', D28: 'nameDesc', H27: 'gwNum', L28: 'volDimsSummary',
+      F40: 'pickupTrucking'
     } },
     { name: 'KEDI', mode: 'sea', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }], cells: {
       B23: 'marks', E32: 'crd',
@@ -1164,7 +1186,7 @@
            E25 行25 Commodity 行                     → 值区 E25:I25
            D35 行35「中文品名：」在 C35              → 值写 D35（合并已拆）
            D37 行37「海关编码/HS CODE：」在 C37      → 值写 D37（合并已拆）
-           J26/J28/J30  单位前的下划线横线段（@onLine，红线 78）→ 数值写横线上，单位词保留
+           J26/J28/J30  单位前的下划线横线段（@onLine）→ 数值写横线上，单位词保留
            J36 行35「Trade terms﹕」下方 */
       B3: 'shipperFull', B9: 'consigneeFull', B16: 'notifyName',
       B20: 'pol', B22: 'pod',
@@ -1419,7 +1441,7 @@
     return true;
   }
 
-  /* v1.9.54（OVD 重量区落位修正，红线 78 @onLine 书写位）：把数值写入模板【单位前的下划线空白段】，保留单位词与格式。
+  /* v1.9.54（OVD 重量区落位修正）：把数值写入模板【单位前的下划线空白段】，保留单位词与格式。
      模板 OVD 的 J26/J28/J30 是同一格内的富文本：
        run[0] = 若干空格（字体带 <u/> 下划线，构成书写横线）
        run[1] = 粗体单位词（Cartons / KGS / CBM）
@@ -2435,7 +2457,7 @@
     return end;
   }
 
-  /** v1.6.19（仅订舱单专用）：明细口径判别 —— 返回 true = 单值口径（件数/重量/体积各只有一个数）。【红线 84】
+  /** v1.6.19（仅订舱单专用）：明细口径判别 —— 返回 true = 单值口径（件数/重量/体积各只有一个数）。
    *  优先级：① data.bookingItemMode 显式设置；② 明细表头出现「总件数/总毛重/总体积/合计/TOTAL」等"总"字样
    *  （如 CHR R32「总件数 / 总毛重 / 总体积」）→ 单值；③ 明细块列纵向合并 >=2（如 Aramex）→ 单值；
    *  ④ 明细表头含「唛头 / 箱号 / Marks」等逐箱列（如 ANHAI「Marks & Numbers」）→ 逐行；
@@ -3304,7 +3326,7 @@
     { key: 'freightTerms', labels: ['Prepaid', 'Collect'], map: { 'FREIGHT COLLECT': 'Collect', 'FREIGHT PREPAID': 'Prepaid' } },
     { key: 'blType', labels: ['Original Bill of Lading :', 'Telex Release :'], map: { '正本提单': 'Original Bill of Lading :', '电放提单': 'Telex Release :' }, rows: [60, 75] },
     { key: 'docsAttach', multi: true, labels: ['Commercial invoice', 'Consular Invoice', 'Packing List'], map: { 'Commercial Invoice': 'Commercial invoice', 'Consular Invoice': 'Consular Invoice', 'Packing List': 'Packing List' }, rows: [43, 48] },
-    { key: 'docsAttach', multi: true, labels: ['Packing List 装箱单', 'Commercial Invoice 发票', 'Consular Invoice 领事证'], map: { 'Packing List': 'Packing List 装箱单', 'Commercial Invoice': 'Commercial Invoice 发票', 'Consular Invoice': 'Consular Invoice 领事证' }, rows: [37, 42] },
+    { key: 'docsAttach', multi: true, labels: ['Packing List 装箱单', 'Commercial Invoice 发票', 'Consular Invoice 领事证'], map: { 'Packing List': 'Packing List 装箱单', 'Commercial Invoice': 'Commercial Invoice 发票', 'Consular Invoice': 'Consular Invoice 领事证' }, rows: [37, 42], skipCarriers: ['RSD'] },
     { labels: ['RMB', 'HKD', 'USD'], pick: function () { return null; } },
     { labels: ['CY/CY', 'CY/DR', 'CFS/CFS', 'CFS/CY'], pick: function () { return null; } }
   ];
@@ -3465,7 +3487,11 @@
       return l + (mark ? ' √ ' : '    ') + r;
     });
   }
-  function applyCheckboxGroups(ws, data) {
+  function applyCheckboxGroups(ws, data, carrier) {
+    // v1.9.57：承运商级跳过（skipCarriers）——RSD 的随附单证由真实 ActiveX 控件承载勾选
+    //   （zip_post 按 ctrlProp 注入），若再写文本 ☑/☐ 会与控件重复表达（曾把 A39/D39/K39
+    //   写成 '☐ Packing List 装箱单'，而 F39 产地证无符号，四项观感不一致）。
+    var _carrier = String(carrier || '').toUpperCase();
     // 合并从属格跳过（只在主格/普通格写符号）
     var slave = {};
     (ws.model.merges || []).forEach(function (ref) {
@@ -3500,6 +3526,7 @@
     var n = 0;
     // ① 前缀符号组（组成立门槛：窗口内 ≥2 个标签精确在场；自守卫=按收集到的原文写）
     CB_GROUP_DEFS.forEach(function (g) {
+      if (g.skipCarriers && _carrier && g.skipCarriers.indexOf(_carrier) >= 0) return;   // v1.9.57 承运商跳过
       // v1.6.89：组成立即写符号（沿用 v1.6.33 语义）——有数据 ☑ 选中/☐ 未选；无数据全 ☐（不猜）
       var want = _pick(g);
       if (g.multi && (!want || !want.length)) want = [];
@@ -3554,7 +3581,7 @@
         并把货物类型写入「含哪类：」后的留白区（模板原样张「含（√）磁性」由此被覆盖）；
      ② A21「提货地址：____ 联系人+电话：____ 提货日期：」——只写提货地址，
         不固化任何第三方手机号（原线上模板写死了思诺仓地址与员工电话）。 */
-  /* v1.9.42（红线 78 扩展：多 run 按段替换）：按 run 结构替换文本（保留每段字体与下划线填写线）。
+  /* v1.9.42：按 run 结构替换文本（保留每段字体与下划线填写线）。
      整串赋值会把 A26 的 richText 结构压成单 run（甚至写成空），故按 run 逐段处理。 */
   function _applyRunsInPlace(cell, fn) {
     var v = cell.value;
@@ -4225,7 +4252,7 @@
     }
     // v1.6.33（仅订舱单）：复选框组文本符号 ☑/☐（KLN 型指纹模板；放最后，自守卫=格值仍等于标签原文才写）
     if (IS_BOOKING) {
-      try { applyCheckboxGroups(ws, data); } catch (e) {}
+      try { applyCheckboxGroups(ws, data, options && options.carrier); } catch (e) {}
       try { _fillSinotekSpecialCells(ws, data); } catch (eSn) {}   // v1.9.42 思诺 A21/A26
     }
     // v1.7.0：表单级占位符断言——标签/明细/预设填充后，凡被覆写的占位格按登记值恢复
@@ -4751,7 +4778,7 @@
       { path: 'pod', label: '目的港' },
       { path: 'currency', label: '币种' }
     ],
-    /* v1.9.51（红线 85 / MEMORY 订舱单非必填口径）：订舱单必填只保留「委托号 / 托运人 / 收货人」。
+    /* v1.9.51：订舱单必填只保留「委托号 / 托运人 / 收货人」。
        起运港 POL / 目的港 POD / 运费条款 按 v1.9.19 统一为「非必填 + 默认为空」——
        v1.9.19 只改了输入页的拦截与「选填」文案，漏改本清单，
        导致 step3 校验页按旧清单判定并误报「必填字段缺失: 起运港, 目的港, 运费条款」。
@@ -4873,7 +4900,9 @@
           { key: 'docsAttach', label: '随附单证（可多选）', type: 'multi', options: ['Commercial Invoice', 'Consular Invoice', 'Packing List'] }
         ],
         RSD: [
-          { key: 'docsAttach', label: '随附单证（可多选）', type: 'multi', options: ['Packing List', 'Commercial Invoice', 'Consular Invoice'] }
+          /* v1.9.57：补 'Certificate of Origin' —— 模板第 39 行有「Certificate of Origin 产地证」选项格
+             （F39 + Check Box 9 / ctrlProp9），原 3 项选项导致产地证无法勾选、四项观感不一致。 */
+          { key: 'docsAttach', label: '随附单证（可多选）', type: 'multi', options: ['Packing List', 'Commercial Invoice', 'Certificate of Origin', 'Consular Invoice'] }
         ],
         SINOTEK: [
           { key: 'docsCustoms', label: '是否有报关资料', type: 'select', options: ['有', '无'], def: '无' },
