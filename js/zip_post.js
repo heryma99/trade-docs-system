@@ -596,7 +596,7 @@
                源 rels 顺序 rId9,rId8,rId7,rId6,rId5,rId4,rId21,rId20… → 新分配 rId5,rId6,rId7,rId8,rId9,rId10,rId11,rId12…
                串行 replace 后 19 个 control 的 r:id 出现 8 个重复（rId22×2 / rId9×2 / rId8×2 / rId21×2 / rId20×2 / rId19×2 / rId18×2 / rId17×2），
                19 个控件只剩 11 个指向唯一 ctrlProp → Excel 直接拒绝打开该文件（Workbooks.Open 抛"Open 方法无效"）。
-             修法：单次遍历 + 占位符，一次性完成映射，杜绝二次改写。 */
+             修法：单次遍历 + 占位符，一次性完成映射，杜绝二次改写。【红线 83：zip_post 三缺陷 BUG1】 */
           var newCtl = ctlM[0];
           /* 第一遍：只把 r:id 的「值」换成占位符（保留 r:id=" 前缀本身），
              否则第二遍回填时会把前缀重复拼成 r:id="r:id="rId10"" 这种坏 XML。 */
@@ -615,7 +615,7 @@
             ? oXml.replace(/(<legacyDrawing [^>]*\/>)/, '$1' + newCtl)
             : oXml.replace('</worksheet>', newCtl + '</worksheet>');
 
-          /* ★ v1.9.46 修 BUG3：worksheet 根元素缺命名空间声明 → Excel 拒绝打开。
+          /* ★ v1.9.46 修 BUG3（红线 83：zip_post 三缺陷 BUG3）：worksheet 根元素缺命名空间声明 → Excel 拒绝打开。
              ExcelJS 输出的 <worksheet> 只声明了 xmlns / xmlns:r / xmlns:mc / xmlns:x14ac，
              而搬进来的 <controls> 里每个控件都是
                <mc:AlternateContent><mc:Choice Requires="x14"><control ...>
