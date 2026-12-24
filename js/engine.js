@@ -1150,6 +1150,10 @@
            ① 压标签：J26/J28/J30 在新版是单位标签（Cartons/KGS/CBM）、C35/C37 是「中文品名：」「海关编码/HS CODE：」
               → 旧坐标会把这些标签覆盖掉；现值写各自下一行（D35/D37 需模板侧把合并区拆为「C 标签 + D:I 值区」）。
            ② 字段缺失：通知人(B16)、起运港(B20)、目的港(B22)、贸易条款(J36) 四个字段旧版从未落表。
+         v1.9.54（用户截图实证修正）：J26/J28/J30 不是「纯标签格」，而是【同格富文本】——
+           run[0] = 空格段（字体带 <u/>，渲染为书写横线）+ run[1] = 粗体单位词（Cartons/KGS/CBM）。
+           v1.9.53 把数值写到下一行 J27/J29/J31 → 数字与单位分离（61 在 Cartons 下方、656 在 KGS 下方…）。
+           正确落位 = 数值写进 J26/J28/J30 的横线段内（横线上写数字），单位词保留 → 用 @onLine 语义。
          各坐标的行标签依据：
            B3  行2  Shipper(full details…)            → 值区 B3:E7
            B9  行8  Consignee(…)                     → 值区 B9:E14
@@ -1160,14 +1164,14 @@
            E25 行25 Commodity 行                     → 值区 E25:I25
            D35 行35「中文品名：」在 C35              → 值写 D35（合并已拆）
            D37 行37「海关编码/HS CODE：」在 C37      → 值写 D37（合并已拆）
-           J27/J29/J31  单位标签 Cartons/KGS/CBM 正下方
+           J26/J28/J30  单位前的下划线横线段（@onLine）→ 数值写横线上，单位词保留
            J36 行35「Trade terms﹕」下方 */
       B3: 'shipperFull', B9: 'consigneeFull', B16: 'notifyName',
       B20: 'pol', B22: 'pod',
       B39: 'orderNos@cell:SO：',
       E25: 'nameEn@join:、',
       D35: 'nameCn@join:、', D37: 'hs@join:、',
-      J27: 'boxCountNum', J29: 'gwNum', J31: 'volumeNum',
+      J26: 'boxCountNum@onLine', J28: 'gwNum@onLine', J30: 'volumeNum@onLine',
       J36: 'incoterms'
     } },
     { name: 'FORTUNES', mode: 'air',
@@ -1403,7 +1407,7 @@
   }
 
   /* v1.9.22（AIT 真单复核）：把内容【追加】到既有格文本之后，保留原有 richText 格式。
-     用途：PO 号追加进模板自带「PO NO.:(如有请务必提供）」提示行，不覆盖提示文字。 */
+     用途：PO 号追加进模板自带「PO NO.:(如有请务必提供)」提示行，不覆盖提示文字。 */
   function _appendToCell(cell, extra) {
     var v = cell.value;
     var runs = null;
@@ -1411,6 +1415,36 @@
     else if (v !== null && v !== undefined && String(v) !== '') runs = [{ text: String(v) }];
     if (!runs || !runs.length) return false;
     runs.push({ text: ' ' + extra });
+    cell.value = { richText: runs };
+    return true;
+  }
+
+  /* v1.9.54（OVD 重量区落位修正）：把数值写入模板【单位前的下划线空白段】，保留单位词与格式。
+     模板 OVD 的 J26/J28/J30 是同一格内的富文本：
+       run[0] = 若干空格（字体带 <u/> 下划线，构成书写横线）
+       run[1] = 粗体单位词（Cartons / KGS / CBM）
+     正确落位 = 数值填进 run[0] 的横线里（横线上写数字），单位词原样保留；
+     v1.9.53 误把数值写到下一行 J27/J29/J31 → 数字与单位分离（用户截图实证）。
+     语义：在首个「纯空白 run」内右对齐写入数值（数值紧贴单位词左侧），空白段其余部分保留横线。 */
+  function _writeOnUnderline(cell, text) {
+    var v = cell.value;
+    var runs = null;
+    if (v && v.richText) runs = v.richText.map(function (r) { return { text: String(r.text == null ? '' : r.text), font: r.font }; });
+    else if (v !== null && v !== undefined && String(v) !== '') runs = [{ text: String(v) }];
+    if (!runs || !runs.length) { cell.value = String(text || ''); return true; }
+    // 定位首个纯空白 run（下划线横线段）
+    var idx = -1;
+    for (var i = 0; i < runs.length; i++) {
+      var t0 = String(runs[i].text);
+      if (t0.length && /^\s+$/.test(t0)) { idx = i; break; }
+    }
+    if (idx < 0) { cell.value = String(text || ''); return true; }
+    var seg = String(runs[idx].text);
+    var val = String(text == null ? '' : text);
+    // 横线段保持总宽度不变：数值右对齐（紧邻单位词），左侧留白仍为下划线
+    var pad = seg.length - val.length;
+    if (pad < 0) pad = 0;
+    runs[idx].text = ' '.repeat(pad) + val;
     cell.value = { richText: runs };
     return true;
   }
@@ -1504,6 +1538,9 @@
     var nameCnSeq = _formSeq(items, '_nameCn', 'nameCn');
     var hsSeq = _formSeq(items, 'hsCode');
     function valOf(spec) {
+      // v1.9.54：@onLine 只影响【写入位置】，不改变【取值语义】——先剥离后缀再走原有分支
+      // （否则 'boxCountNum@onLine' 匹配不到 'boxCountNum' → 取值为空，数值写不进去）
+      if (typeof spec === 'string' && spec.slice(-7) === '@onLine') spec = spec.slice(0, -7);
       if (spec === 'shipper') {
         var sp = data.shipper || {};
         return [sp.name, sp.address].filter(Boolean).join('\n');
@@ -1951,6 +1988,13 @@
         if (String(spec).slice(-7) === '@append') {
           if (!v) return;
           _appendToCell(cell, String(v));
+          return;
+        }
+        // v1.9.54：@onLine 语义——把值写入「单位前的下划线横线段」，单位词与格式原样保留
+        // （OVD J26/J28/J30 = run[0] 下划线空格 + run[1] 粗体单位词；v1.9.53 误写下一行导致数字与单位分离）
+        if (String(spec).slice(-7) === '@onLine') {
+          if (!v) return;
+          _writeOnUnderline(cell, String(v));
           return;
         }
         cell.value = v;
