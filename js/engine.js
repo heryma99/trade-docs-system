@@ -1145,9 +1145,30 @@
       C16: 'modsSo@line', E16: 'boxCountNum@perOrder', F16: 'gwNum@perOrder', G16: 'volumeNum@perOrder'
     } },
     { name: 'OVD', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
-      B3: 'shipper', B9: 'consignee', B24: 'orderNos@cell:SO：', E25: 'nameEn@join:、',
-      C35: 'nameCn@join:、', C37: 'hs@join:、',
-      J26: 'boxCountNum', J28: 'gwNum', J30: 'volumeNum'
+      /* v1.9.53：按新版原始模板（OVD AIR CARGO.xlsx）重定全部坐标。
+         旧坐标基于过期 .xls 版，存在两类问题：
+           ① 压标签：J26/J28/J30 在新版是单位标签（Cartons/KGS/CBM）、C35/C37 是「中文品名：」「海关编码/HS CODE：」
+              → 旧坐标会把这些标签覆盖掉；现值写各自下一行（D35/D37 需模板侧把合并区拆为「C 标签 + D:I 值区」）。
+           ② 字段缺失：通知人(B16)、起运港(B20)、目的港(B22)、贸易条款(J36) 四个字段旧版从未落表。
+         各坐标的行标签依据：
+           B3  行2  Shipper(full details…)            → 值区 B3:E7
+           B9  行8  Consignee(…)                     → 值区 B9:E14
+           B16 行15 Also Notify                      → 值区 B16:E18
+           B20 行19 From (Airport of Departure)      → 值区 B20:E20
+           B22 行21 To (Airport of Destination)      → 值区 B22:E22
+           B39 行38「(托運人特別指示)」下方空白格（不覆盖标签）
+           E25 行25 Commodity 行                     → 值区 E25:I25
+           D35 行35「中文品名：」在 C35              → 值写 D35（合并已拆）
+           D37 行37「海关编码/HS CODE：」在 C37      → 值写 D37（合并已拆）
+           J27/J29/J31  单位标签 Cartons/KGS/CBM 正下方
+           J36 行35「Trade terms﹕」下方 */
+      B3: 'shipperFull', B9: 'consigneeFull', B16: 'notifyName',
+      B20: 'pol', B22: 'pod',
+      B39: 'orderNos@cell:SO：',
+      E25: 'nameEn@join:、',
+      D35: 'nameCn@join:、', D37: 'hs@join:、',
+      J27: 'boxCountNum', J29: 'gwNum', J31: 'volumeNum',
+      J36: 'incoterms'
     } },
     { name: 'FORTUNES', mode: 'air',
       extraFields: [{ key: 'docsAttach', label: '随附单证（可多选）', type: 'multi', options: ['DOCUMENTS CHECKLIST', 'COMMERCIAL INVOICE', 'DECLARATION ELEMENTS', 'POWER OF ATTORNEY', 'MSDS'] }],
