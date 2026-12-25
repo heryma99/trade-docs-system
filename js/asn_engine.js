@@ -139,41 +139,41 @@
       return m ? s(m[sku]) : '';
     } catch (e) { return ''; }
   }
-  function fillAsos(ws, ctx) {
+  /* v1.9.64：抽取 ASOS 行计算供「导出前映射预览」复用（与 fillAsos 严格同源，禁止双份逻辑漂移） */
+  function asosRows(ctx) {
     var h = ctx.head || {};
     var lines = packLines(ctx.packing);
-    var grp = {}, nextGrp = 1;
-    lines.forEach(function (ln) {
-      var d = ctx.declareMap[ln.sku] || {};
-      var key = s(d.nameCn) || s(ln.nameCn) || ln.sku;
-      if (!grp[key]) grp[key] = nextGrp++;
-      ln._rowNo = grp[key];
-    });
+    var grp = {}, nextGrp = 1, unmapped = 0;
     var so = s(h.so) || s(ctx.orderNo) || '';
     var po = s(h.po) || '';
     var terr = s(h.territory) || 'FC01';
-    var r = 5;
-    lines.forEach(function (ln) {
+    var rows = lines.map(function (ln) {
       var d = ctx.declareMap[ln.sku] || {};
+      var key = s(d.nameCn) || s(ln.nameCn) || ln.sku;
+      if (!grp[key]) grp[key] = nextGrp++;
       var dm = String(ln.dims || '').split(/[xX*×]/).map(num);
       var vol = ln.volume || (dm[0] && dm[1] && dm[2] ? Math.round(dm[0] * dm[1] * dm[2]) / 1000000 : '');
-      ws.getCell('A' + r).value = ln._rowNo;
-      ws.getCell('B' + r).value = so;
-      ws.getCell('C' + r).value = po;
-      ws.getCell('D' + r).value = terr;
-      ws.getCell('E' + r).value = asosItemOf(ln.sku) || s(d.asosItemCode) || '';
-      ws.getCell('H' + r).value = ln.qty || '';
-      ws.getCell('I' + r).value = ln.ctns || '';
-      ws.getCell('K' + r).value = ln.nwTotal || (d.nw ? Math.round(d.nw * ln.qty * 1000) / 1000 : '');
-      ws.getCell('L' + r).value = ln.gwTotal || (d.gw ? Math.round(d.gw * ln.qty * 1000) / 1000 : '');
-      ws.getCell('M' + r).value = dm[0] || '';
-      ws.getCell('N' + r).value = dm[1] || '';
-      ws.getCell('O' + r).value = dm[2] || '';
-      ws.getCell('P' + r).value = vol;
-      ws.getCell('Q' + r).value = 'CTN';
-      r++;
+      var item = asosItemOf(ln.sku) || s(d.asosItemCode) || '';
+      if (!item) unmapped++;
+      return { sku: ln.sku, nameCn: key, item: item,
+        cells: { A: grp[key], B: so, C: po, D: terr, E: item, F: '', G: '',
+          H: ln.qty || '', I: ln.ctns || '', J: '', K: ln.nwTotal || (d.nw ? Math.round(d.nw * ln.qty * 1000) / 1000 : ''),
+          L: ln.gwTotal || (d.gw ? Math.round(d.gw * ln.qty * 1000) / 1000 : ''),
+          M: dm[0] || '', N: dm[1] || '', O: dm[2] || '', P: vol, Q: 'CTN',
+          R: '', S: '', T: '', U: '' } };
     });
-    return { detailRows: lines.length };
+    return { rows: rows, so: so, po: po, terr: terr, unmapped: unmapped };
+  }
+  function fillAsos(ws, ctx) {
+    var P = asosRows(ctx);
+    P.rows.forEach(function (row, i) {
+      var r = 5 + i;
+      Object.keys(row.cells).forEach(function (c) {
+        var v = row.cells[c];
+        if (v !== '' && v !== null && v !== undefined) ws.getCell(c + r).value = v;
+      });
+    });
+    return { detailRows: P.rows.length };
   }
 
   function fill(wb, ctx) {
@@ -196,5 +196,5 @@
     return { detailRows: lines.length, headWritten: Object.keys(ctx.head || {}).length };
   }
 
-  return { fill: fill, packLines: packLines, detailRow: detailRow, DETAIL_COLS: DETAIL_COLS, DETAIL_START_ROW: DETAIL_START_ROW, setExcelJS: setExcelJS, detectLayout: detectLayout, fillAsos: fillAsos };
+  return { fill: fill, packLines: packLines, detailRow: detailRow, DETAIL_COLS: DETAIL_COLS, DETAIL_START_ROW: DETAIL_START_ROW, setExcelJS: setExcelJS, detectLayout: detectLayout, fillAsos: fillAsos, asosRows: asosRows };
 });

@@ -11782,18 +11782,64 @@
         w.step = 2; renderAsnStep();
       };
     } else {
-      var lines = 0, err = '';
-      try {
-        var pk = w.packingId ? await db.get('packings', w.packingId) : null;
-        var rows0 = pk ? (pk.rows || pk.data || []) : [];
-        lines = TD.asnEngine.packLines({ rows: rows0 }).length;
-      } catch (e) { err = e.message; }
+      /* v1.9.64：导出前映射预览——明细行、版式、E 列映射状态全部先算给用户看；
+         装箱清单未选 → 所选订单的聚水潭明细兜底（箱级列无来源留空，重量/品名走主数据），0 行禁用导出 */
+      var err = '', lines = [], srcLabel = '装箱清单';
+      var pk = w.packingId ? await db.get('packings', w.packingId) : null;
+      var rows0 = pk ? (pk.rows || pk.data || []) : [];
+      if (!rows0.length && w.orderIds.length) {
+        var _fbOrders = [];
+        for (var fi = 0; fi < w.orderIds.length; fi++) _fbOrders.push(await db.get('orders', w.orderIds[fi]));
+        _fbOrders.forEach(function (o) {
+          ((o && o.items) || []).forEach(function (it) { rows0.push({ A: it.name || '', B: it.qty, J: it.sku }); });
+        });
+        srcLabel = '订单明细兜底（未选装箱清单：箱数/尺寸/体积无来源留空，净毛重走主数据）';
+      }
+      try { lines = TD.asnEngine.packLines({ rows: rows0 }); } catch (e) { err = e.message; }
+      w._asnPackingRows = rows0; // 导出与预览严格同源
+      var _allT2 = await db.all('templates');
+      var tplRec0 = _allT2.find(function (t) { return t.kind === 'asn' && t.id === w.asnTplId; }) ||
+        _allT2.find(function (t) { return t.kind === 'asn'; });
+      var layout = 'kyyt012', previewHtml = '', unmapped = 0;
+      var _declareMap0 = {};
+      (window.TD.declareData || []).forEach(function (d) { if (d && d.sku) _declareMap0[String(d.sku).trim()] = d; });
+      var ctxP = { head: w.head, orderNo: '', packing: { rows: rows0, totals: (pk && pk.totals) || {} }, declareMap: _declareMap0 };
+      if (tplRec0 && tplRec0.fileBuf && tplRec0.fileBuf.byteLength) {
+        try {
+          var wbP = new ExcelJS.Workbook();
+          await wbP.xlsx.load(tplRec0.fileBuf);
+          layout = TD.asnEngine.detectLayout(wbP);
+        } catch (e) { layout = 'kyyt012'; }
+      }
+      if (layout === 'asos') {
+        var P = TD.asnEngine.asosRows(ctxP);
+        unmapped = P.unmapped;
+        previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>报关行号</th><th>S/O</th><th>P.O#</th><th>Territory</th><th>ITEM# (E)</th><th>总个数</th><th>箱数</th><th>净重KG</th><th>毛重KG</th><th>长×宽×高</th><th>体积</th><th>标准</th></tr>' +
+          P.rows.map(function (rw, ri) {
+            return '<tr><td>' + (ri + 1) + '</td><td>' + esc(rw.cells.A) + '</td><td>' + esc(rw.cells.B) + '</td><td>' + esc(rw.cells.C) + '</td><td>' + esc(rw.cells.D) + '</td>' +
+              '<td>' + (rw.cells.E ? esc(rw.cells.E) : '<span class="hint">未映射</span>') + '</td>' +
+              '<td class="num">' + esc(rw.cells.H) + '</td><td class="num">' + esc(rw.cells.I) + '</td>' +
+              '<td class="num">' + esc(rw.cells.K) + '</td><td class="num">' + esc(rw.cells.L) + '</td>' +
+              '<td class="num">' + esc([rw.cells.M, rw.cells.N, rw.cells.O].filter(function (v) { return v !== ''; }).join('×')) + '</td>' +
+              '<td class="num">' + esc(rw.cells.P) + '</td><td>' + esc(rw.cells.Q) + '</td></tr>';
+          }).join('') + '</table></div>' +
+          '<p class="hint">SKU→ITEM 映射：共 ' + P.rows.length + ' 行，' + unmapped + ' 行 ITEM 编码未映射（对照表补录后自动带出，导出留空）；混装编号/混板编号/板数/备品/拆装/EDI/月结按拍板留空</p>';
+      } else {
+        previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>款号/SKU</th><th>品名</th><th>数量</th><th>总净重</th><th>总毛重</th><th>尺寸</th></tr>' +
+          lines.slice(0, 50).map(function (ln, ri) {
+            var d = _declareMap0[ln.sku] || {};
+            return '<tr><td>' + (ri + 1) + '</td><td>' + esc(d.styleCode || ln.sku) + '</td><td>' + esc(d.nameCn || ln.nameCn) + '</td><td class="num">' + ln.qty + '</td><td class="num">' + (ln.nwTotal || '') + '</td><td class="num">' + (ln.gwTotal || '') + '</td><td class="num">' + esc(ln.dims) + '</td></tr>';
+          }).join('') + (lines.length > 50 ? '<tr><td colspan="7" class="hint">…共 ' + lines.length + ' 行，仅预览前 50 行</td></tr>' : '') + '</table></div>';
+      }
       body.innerHTML = '<div class="card"><h3>预览确认</h3>' +
-        '<p>订单：<b>' + w.orderIds.length + '</b> 票 ｜ 装箱清单：<b>' + esc(w.packingId || '未选') + '</b> ｜ 预计 ASN 明细：<b>' + lines + '</b> 行</p>' +
+        '<p>订单：<b>' + w.orderIds.length + '</b> 票 ｜ 明细来源：<b>' + esc(srcLabel) + '</b> ｜ 模板版式：<b>' + (layout === 'asos' ? '谷仓入库格式（ASOS）' : '报关格式（KYT012）') + '</b> ｜ 预计 ASN 明细：<b>' + lines.length + '</b> 行</p>' +
         (err ? '<p class="vres warn">' + esc(err) + '</p>' : '') +
+        previewHtml +
         '<p class="hint">表头字段已填 ' + Object.keys(w.head).filter(function (k) { return w.head[k]; }).length + ' 项；系统无来源的列（商检代码/板号/混装编号/手册备案序号等）将留空</p>' +
         '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn ghost" id="asn-back2">← 上一步</button>' +
-        '<button class="btn ok" id="asn-do">⬇ 导出 ASN xlsx</button></div></div>';
+        '<button class="btn ok" id="asn-do"' + (lines.length ? '' : ' disabled title="无明细可导出：请回上一步选择装箱清单，或确认所选订单含聚水潭明细"') + '>⬇ 导出 ASN xlsx</button></div>' +
+        (lines.length ? '' : '<p class="vres warn">⚠ 明细 0 行：装箱清单未选且所选订单没有聚水潭明细。请回上一步选择装箱清单（装箱清单页可从聚水潭箱单导入），否则导出件只有表头没有数据。</p>') +
+        '</div>';
       document.getElementById('asn-back2').onclick = function () { w.step = 1; renderAsnStep(); };
       document.getElementById('asn-do').onclick = async function () {
         this.disabled = true; this.textContent = '生成中…';
@@ -11813,9 +11859,11 @@
           var sh2 = parties2.filter(function (p) { return p.type === 'shipper' && p.id === w.asnShipperId; })[0] ||
             parties2.find(function (p) { return p.type === 'shipper'; }) || {};
           var cn2 = parties2.find(function (p) { return p.type === 'consignee'; }) || {};
+          /* v1.9.64：明细来源与预览严格同源（订单兜底时不再重复取数） */
+          var _rowsUse = w._asnPackingRows || [];
           var ctx = {
             orderNo: orders[0] ? orders[0].orderNo : '',
-            packing: pk2 ? { rows: pk2.rows || pk2.data || [], totals: pk2.totals || {} } : { rows: [], totals: {} },
+            packing: { rows: _rowsUse, totals: (pk2 && pk2.totals) || {} },
             declareMap: declareMap, head: w.head, shipper: sh2, consignee: cn2
           };
           var res = TD.asnEngine.fill(tplWb, ctx);
