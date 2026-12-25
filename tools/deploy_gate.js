@@ -245,6 +245,16 @@ function gateG2(r, staging, live) {
           SMap[id].filePath === k || (SMap[id].fileName && SMap[id].fileName === path.basename(k))))) {
         extra.push('templates 出现非目标变更');
       }
+    } else if (store === 'parties') {
+      // v1.9.61：允许 parties 仅新增记录（如提货点主数据）；既有记录被改或被删仍判漂移
+      const SArr = S.stores[store] || [], LArr = L.stores[store] || [];
+      const LMapP = new Map(LArr.map(x => [x && x.id, x]));
+      const SIds = new Set(SArr.map(x => x && x.id));
+      for (const rec of SArr) {
+        const old = LMapP.get(rec && rec.id);
+        if (old && JSON.stringify(old) !== JSON.stringify(rec)) extra.push('parties modified:' + (rec && rec.id));
+      }
+      for (const rec of LArr) if (!SIds.has(rec && rec.id)) extra.push('parties deleted:' + (rec && rec.id));
     } else extra.push(store + ' 有漂移');
   }
   r.check('G2.4', 'userdata 其余 stores 零漂移', extra.length === 0, extra.join(' | '));

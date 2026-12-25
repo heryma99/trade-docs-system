@@ -1377,7 +1377,7 @@
 
 
 
-    var typeName = { shipper: '发货人 SHIPPER', consignee: '收货人 CONSIGNEE', notify: '通知人 NOTIFY' };
+    var typeName = { shipper: '发货人 SHIPPER', consignee: '收货人 CONSIGNEE', notify: '通知人 NOTIFY', pickup: '提货点 PICKUP' };
 
 
 
@@ -1401,7 +1401,7 @@
 
 
 
-    return '<h2>收发货人主数据 <button class="btn sm ghost" id="pt-import" style="margin-left:12px">批量导入</button><button class="btn sm ok" id="pt-export" style="margin-left:8px">⬇ 导出 xlsx</button></h2><div class="flexrow"><div class="card" style="flex:2">' +
+    return '<h2>收发货人主数据 <button class="btn sm ghost" id="pt-import" style="margin-left:12px">批量导入</button><button class="btn sm ok" id="pt-export" style="margin-left:8px">⬇ 导出 xlsx</button><button class="btn sm ghost" id="pt-refresh-docs" style="margin-left:8px">⟳ 刷新历史单证</button></h2><div class="flexrow"><div class="card" style="flex:2">' +
 
 
 
@@ -1421,7 +1421,7 @@
 
 
 
-      '<label class="req">类型</label><select id="pt-type"><option value="shipper">发货人 SHIPPER</option><option value="consignee">收货人 CONSIGNEE</option><option value="notify">通知人 NOTIFY</option></select>' +
+      '<label class="req">类型</label><select id="pt-type"><option value="shipper">发货人 SHIPPER</option><option value="consignee">收货人 CONSIGNEE</option><option value="notify">通知人 NOTIFY</option><option value="pickup">提货点 PICKUP</option></select>' +
 
 
 
@@ -1458,6 +1458,7 @@
 
 
       '<label style="margin-top:8px">联系人</label><input id="pt-contact">' +
+      '<label style="margin-top:8px">提货时间（提货点专用）</label><input id="pt-ptime" placeholder="如 周一~周六 9:00-11:30 14:00-17:00">' +
 
 
 
@@ -1642,6 +1643,35 @@
     // v1.6.39：批量导入收发货人（解析 = parser.parsePartyImport；入库 = db.put 走正常团队库同步链路）
     var _importBtn = document.getElementById('pt-import');
     if (_importBtn) _importBtn.onclick = openPartyImport;
+    // v1.9.61：一键刷新历史单证快照中的发货人信息（documents.data.shipper 按 name 匹配主数据回填最新值）
+    var _refreshDocsBtn = document.getElementById('pt-refresh-docs');
+    if (_refreshDocsBtn) _refreshDocsBtn.onclick = async function () {
+      this.disabled = true; this.textContent = '刷新中…';
+      try {
+        var docs = await db.all('documents');
+        var shippers = (await db.all('parties')).filter(function (p) { return p.type === 'shipper'; });
+        var n = 0, skip = 0;
+        for (var i = 0; i < docs.length; i++) {
+          var d = docs[i];
+          if (!d || !d.data || !d.data.shipper || !d.data.shipper.name) continue;
+          var np = null;
+          for (var j = 0; j < shippers.length; j++) if (shippers[j].name === d.data.shipper.name) { np = shippers[j]; break; }
+          if (!np) { skip++; continue; }
+          var before = JSON.stringify([d.data.shipper.address, d.data.shipper.contact, d.data.shipper.tel, d.data.shipperFull]);
+          d.data.shipper.address = np.address || '';
+          d.data.shipper.contact = np.contact || '';
+          d.data.shipper.tel = np.tel || '';
+          if (np.nameCn) d.data.shipper.nameCn = np.nameCn;
+          d.data.shipperFull = [np.name, np.address, np.contact, np.tel].filter(Boolean).join('\n');
+          if (before !== JSON.stringify([d.data.shipper.address, d.data.shipper.contact, d.data.shipper.tel, d.data.shipperFull])) {
+            await db.put('documents', d); n++;
+          }
+        }
+        toast('已刷新 ' + n + ' 条历史单证的发货人信息' + (skip ? '；' + skip + ' 条发货人未匹配到主数据（按名称精确匹配）' : ''), n ? 'ok' : 'warn');
+        render();
+      } catch (e) { toast('刷新失败：' + (e && e.message ? e.message : e), 'err'); }
+      finally { if (document.getElementById('pt-refresh-docs')) { document.getElementById('pt-refresh-docs').disabled = false; document.getElementById('pt-refresh-docs').textContent = '⟳ 刷新历史单证'; } }
+    };
 
     function openPartyImport() {
       showModal('<div style="width:760px;max-width:94vw"><h3 style="margin-top:0">批量导入收发货人</h3>' +
@@ -1730,7 +1760,7 @@
 
 
 
-      var obj = { type: val('pt-type'), name: name, company: val('pt-company'), warehouseCode: val('pt-whcode'), address: val('pt-address'), city: val('pt-city'), state: val('pt-state'), zip: val('pt-zip'), tel: val('pt-tel'), contact: val('pt-contact'), email: val('pt-email'), country: val('pt-country'), taxNo: val('pt-taxno'), vatNo: val('pt-vatno'), eori: val('pt-eori') };
+      var obj = { type: val('pt-type'), name: name, company: val('pt-company'), warehouseCode: val('pt-whcode'), address: val('pt-address'), city: val('pt-city'), state: val('pt-state'), zip: val('pt-zip'), tel: val('pt-tel'), contact: val('pt-contact'), pickupTime: val('pt-ptime'), email: val('pt-email'), country: val('pt-country'), taxNo: val('pt-taxno'), vatNo: val('pt-vatno'), eori: val('pt-eori') };
 
 
 
@@ -1849,6 +1879,7 @@
 
 
         var _eori = document.getElementById('pt-eori'); if (_eori) _eori.value = p.eori || '';
+        var _ptm = document.getElementById('pt-ptime'); if (_ptm) _ptm.value = p.pickupTime || '';
 
 
 
@@ -5411,7 +5442,7 @@
 
 
 
-        var p = await db.put('parties', { type: 'shipper', name: so.seller || so.sellerName || so.company, company: so.company || so.seller || '', address: so.sellerAddress || '', remark: '从订单 ' + so.orderNo + ' 抓取' });
+        var p = await db.put('parties', { type: 'shipper', name: so.seller || so.sellerName || so.company, company: so.company || so.seller || '', address: so.sellerAddress || '', contact: so.sellerContact || so.contact || '', tel: so.sellerTel || so.tel || '', remark: '从订单 ' + so.orderNo + ' 抓取' });
 
 
 
@@ -7462,6 +7493,14 @@
       _fzAttach('bw-notify-q', function () { return _pItems('notify', true); });
 
       var _exHtml = '';
+      /* v1.9.61 提货信息统一引用主数据：pickupTrucking 默认值优先取收发货人表「提货点 PICKUP」记录，
+         无提货点记录时回退 preset 静态 def（保持 v1.9.4「提货信息固定」行为） */
+      var _pkParty = parties.filter(function (p) { return p.type === 'pickup'; })[0] || null;
+      function _pickupDef() {
+        if (!_pkParty) return '';
+        return '提货地址：' + (_pkParty.address || '') + '\n联系人：' + [_pkParty.contact, _pkParty.tel].filter(Boolean).join(' ') + '\n提货时间：' + (_pkParty.pickupTime || '');
+      }
+      function _xdef(f) { return (f.key === 'pickupTrucking') ? (_pickupDef() || f.def || '') : (f.def || ''); }
       _bkExtras.concat(_bkChecks).forEach(function (f) {
         // v1.6.89 支持 multi 多选（勾选组，容器 div 内 checkbox，收集器聚合为逗号串）
         if (f.type === 'multi' && f.options && f.options.length) {
@@ -7478,7 +7517,7 @@
           var _opt = f.options.map(function (o) { return '<option' + (esc(o) === _cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('');
           _exHtml += '<div><label>' + esc(f.label) + '</label><select id="bw-x-' + esc(f.key) + '">' + _opt + '</select></div>';
         } else {
-          _exHtml += '<div><label>' + esc(f.label) + '</label><input type="' + esc(f.type || 'text') + '" id="bw-x-' + esc(f.key) + '" value="' + esc(m[f.key] || f.def || '') + '"></div>';
+          _exHtml += '<div><label>' + esc(f.label) + '</label><input type="' + esc(f.type || 'text') + '" id="bw-x-' + esc(f.key) + '" value="' + esc(m[f.key] || _xdef(f) || '') + '"></div>';
         }
       });
       var _modeTxt = _bkMode === 'air' ? '【空运】' : (_bkMode === 'sea' ? '【海运】' : '');
@@ -7550,8 +7589,13 @@
           }
           if (el.value) w.meta[_k] = el.value;
         });
-
-
+        /* v1.9.61：提货点主数据快照随 meta 传递（fortunesPickupBlock 等组装逻辑经 buildDocData 透传消费） */
+        if (_pkParty) {
+          w.meta.pickupAddr = _pkParty.address || '';
+          w.meta.pickupContact = [_pkParty.contact, _pkParty.tel].filter(Boolean).join(' ');
+          w.meta.pickupTel = _pkParty.tel || '';
+          w.meta.pickupTime = _pkParty.pickupTime || '';
+        }
 
         w.step = 3; render();
 
@@ -11633,7 +11677,7 @@
   ];
 
   PAGES.asn = async function () {
-    if (!state.asnWiz) state.asnWiz = { step: 0, orderIds: [], packingId: '', head: {}, report: null };
+    if (!state.asnWiz) state.asnWiz = { step: 0, orderIds: [], packingId: '', head: {}, report: null, asnShipperId: '' };
     var w = state.asnWiz;
     var names = asnSteps.map(function (n, i) {
       return '<span class="wiz-step' + (i === w.step ? ' active' : (i < w.step ? ' done' : '')) + '">' + (i + 1) + '.' + n + '</span>';
@@ -11678,15 +11722,22 @@
     } else if (w.step === 1) {
       // 默认值：从收发货人/现有数据带出
       var parties = await db.all('parties');
-      var sh = parties.find(function (p) { return p.type === 'shipper'; }) || {};
+      /* v1.9.61：ASN 发货人改为向导内显式选择（选谁引用谁），不再隐式取 parties 第一条 shipper */
+      var shList = parties.filter(function (p) { return p.type === 'shipper'; });
+      var sh = shList.filter(function (p) { return p.id === w.asnShipperId; })[0] || shList[0] || {};
+      if (!w.asnShipperId && shList[0]) w.asnShipperId = shList[0].id;
+      var shOpts = shList.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === w.asnShipperId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
       var defs = { exportDate: TD.masterExport.today(), preparer: sh.contact || '', warehouse: 'WAREHOUSE', destCountry: '西班牙', incoterms: 'FOB', supervision: '一般贸易', boxPrefix: 'CTN' };
       var fields = asnHeadFields.map(function (f) {
         var val = w.head[f[0]] !== undefined ? w.head[f[0]] : (defs[f[0]] || '');
         return '<div><label>' + esc(f[1]) + '</label><input id="asn-h-' + f[0] + '" value="' + esc(val) + '"></div>';
       }).join('');
       body.innerHTML = '<div class="card"><p class="hint">报关表头信息（留空则保持模板默认/空）</p>' +
+        '<div style="margin-bottom:10px"><label>发货人（ASN 明细 D 列）：</label><select id="asn-shipper" class="input" style="min-width:320px">' + (shOpts || '<option value="">（主数据无发货人，请到收发货人页维护）</option>') + '</select></div>' +
         '<div class="form-grid">' + fields + '</div>' +
         '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn ghost" id="asn-back1">← 上一步</button><button class="btn" id="asn-next1">下一步 →</button></div></div>';
+      var _shSel = document.getElementById('asn-shipper');
+      if (_shSel) _shSel.onchange = function () { w.asnShipperId = this.value; };
       document.getElementById('asn-back1').onclick = function () { w.step = 0; renderAsnStep(); };
       document.getElementById('asn-next1').onclick = function () {
         asnHeadFields.forEach(function (f) { w.head[f[0]] = val('asn-h-' + f[0]); });
@@ -11719,7 +11770,9 @@
           var declareMap = {};
           (window.TD.declareData || []).forEach(function (d) { if (d && d.sku) declareMap[String(d.sku).trim()] = d; });
           var parties2 = await db.all('parties');
-          var sh2 = parties2.find(function (p) { return p.type === 'shipper'; }) || {};
+          /* v1.9.61：ASN 发货人按向导所选 shipperId 引用；未选时兜底第一条（与旧行为一致） */
+          var sh2 = parties2.filter(function (p) { return p.type === 'shipper' && p.id === w.asnShipperId; })[0] ||
+            parties2.find(function (p) { return p.type === 'shipper'; }) || {};
           var cn2 = parties2.find(function (p) { return p.type === 'consignee'; }) || {};
           var ctx = {
             orderNo: orders[0] ? orders[0].orderNo : '',

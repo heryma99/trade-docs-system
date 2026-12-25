@@ -790,6 +790,12 @@
       customsDocStatus: meta.customsDocStatus || '',
       entrustPickup: meta.entrustPickup || '',
       pickupTrucking: meta.pickupTrucking || '',
+      /* v1.9.61 发货人/提货信息统一引用主数据：提货点（parties type=pickup）字段随 meta 透传，
+         供 fortunesPickupBlock 等组装逻辑消费（新增数据键；不走 valOf spec，无需 valOf 分支） */
+      pickupAddr: meta.pickupAddr || '',
+      pickupContact: meta.pickupContact || '',
+      pickupTel: meta.pickupTel || '',
+      pickupTime: meta.pickupTime || '',
       blRequire: meta.blRequire || '',
       showHs: meta.showHs || '',
       specialCargo: meta.specialCargo || '',
@@ -1826,9 +1832,11 @@
           '预计装货或送仓时间：' + String.fromCharCode(10) +
           '装货车辆要求：';
         var _rows = _base.split(String.fromCharCode(10));
-        var _defAddr = '东莞市厚街镇恒通路6号达科动力产业园3号楼6楼';
-        var _defContact = '赵华龙 13265062595';
-        var _defTime = '周一~周六 9:00-11:30 14:00-17:00';
+        /* v1.9.61：提货固定仓信息改为引用主数据（parties type=pickup 经 buildDocData 透传的
+           pickupAddr/pickupContact/pickupTime），不再硬编码；主数据未维护时留空并依赖 meta.pickupTrucking 预填 */
+        var _defAddr = String(data.pickupAddr || '');
+        var _defContact = String(data.pickupContact || '');
+        var _defTime = String(data.pickupTime || '');
         if (_pt) {
           _rows[1] = '提货/装货地址：' + (_pt.split('|')[0] || _defAddr);
           _rows[2] = '联系人/电话：' + (_pt.split('|')[1] || _defContact);
@@ -1850,7 +1858,8 @@
       if (spec === 'cohServiceReq') return String(data.cohServiceReq || '').trim();
       if (spec === 'cohContainerQty') { var _cq = Math.round(Number(data.containerQty) || 0); return _cq > 0 ? String(_cq) : ''; }
       if (spec === 'cohUnNo') return String(data.cohUnNo || '');
-      if (spec === 'cohTaxTitle') { var _tt = String(data.cohTaxTitle || '').trim(); return _tt || ((data.shipper || {}).name ? '井太兰（东莞）贸易有限公司' : ''); }
+      /* v1.9.61：税务发票抬头改引用向导所选发货人（nameCn 优先，其次 name），不再硬编码公司名 */
+      if (spec === 'cohTaxTitle') { var _tt = String(data.cohTaxTitle || '').trim(); return _tt || ((data.shipper || {}).nameCn || (data.shipper || {}).name || ''); }
       if (spec === 'cohTruck') return String(data.entrustPickup || '') ? '委托拖车' : '';
       if (spec === 'cohPickupPlace') return String(data.cohPickupPlace || '');
       if (spec === 'cohBlType') return String(data.cohBlType || '');
