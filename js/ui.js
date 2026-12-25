@@ -11726,8 +11726,7 @@
         return '<option value="' + esc(t.id) + '"' + (t.id === w.asnTplId ? ' selected' : '') + '>' + esc(t.name || t.fileName || t.id) + '</option>';
       }).join('');
       body.innerHTML = asnSyncWarn + '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
-        '<div style="margin-bottom:10px"><label>ASN 模板：</label><select id="asn-tpl" class="input" style="min-width:320px">' + (tplOpts || '<option value="">（模板库无 ASN 模板，请到设置页同步/上传）</option>') + '</select>' +
-        '<span class="hint" style="margin-left:8px">谷仓入库格式（ASOS）与报关格式（KYT012）引擎自动识别版式</span></div>' +
+        '<div style="margin-bottom:10px"><label>ASN 模板：</label><select id="asn-tpl" class="input" style="min-width:320px">' + (tplOpts || '<option value="">（模板库无 ASN 模板，请到设置页同步/上传）</option>') + '</select></div>' +
         '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（不使用装箱清单）</option>' + pkOpts + '</select></div>' +
         '<table class="grid"><tr><th></th><th>订单号</th><th>买家</th><th>国家</th></tr>' +
         (rows || '<tr><td colspan="4" class="empty">暂无订单</td></tr>') + '</table>' +
