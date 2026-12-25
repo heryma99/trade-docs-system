@@ -73,7 +73,10 @@ function xlsxSheetNames(buf) {
   return names;
 }
 
-function versions(s) { return Array.from(s.matchAll(/\?v=(\d+\.\d+\.\d+)/g)).map(m => m[1]); }
+/* v1.9.59：线上 index.html 的资源引用形式是「?v=v1.9.59」（带 v 前缀），
+   旧正则 /\?v=(\d+\.\d+\.\d+)/ 只匹配「?v=1.9.59」形式 → G3.3 恒为 0 处（误判）。
+   两种形式都需识别：/?v=v?(\d+\.\d+\.\d+)/ */
+function versions(s) { return Array.from(s.matchAll(/\?v=v?(\d+\.\d+\.\d+)/g)).map(m => m[1]); }
 function curVer(s) {
   const m = s.match(/<span class="ver"[^>]*>\s*v?(\d+\.\d+\.\d+)\s*<\/span>/);
   return m ? m[1] : null;
