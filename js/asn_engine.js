@@ -154,6 +154,12 @@
       var dm = String(ln.dims || '').split(/[xX*×]/).map(num);
       var vol = ln.volume || (dm[0] && dm[1] && dm[2] ? Math.round(dm[0] * dm[1] * dm[2]) / 1000000 : '');
       var item = asosItemOf(ln.sku) || s(d.asosItemCode) || '';
+      if (!item) {
+        /* v1.9.65 用户拍板：ITEM=SKU，有时也写款号——SKU 键查不到就按款号（styleCode）映射；
+           仅用于 ITEM 编码（款式级），净毛重/品名仍按 SKU 精确匹配，防同款不同尺码互相污染 */
+        var _st = s(d.styleCode);
+        if (_st && _st !== ln.sku) item = asosItemOf(_st);
+      }
       if (!item) unmapped++;
       return { sku: ln.sku, nameCn: key, item: item,
         cells: { A: grp[key], B: so, C: po, D: terr, E: item, F: '', G: '',
