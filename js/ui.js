@@ -11703,14 +11703,19 @@
       var pkOpts = pks.map(function (p) {
         return '<option value="' + esc(p.id) + '"' + (w.packingId === p.id ? ' selected' : '') + '>' + esc(p.name || p.fileName || p.id) + '</option>';
       }).join('');
-      /* v1.9.62：ASN 模板选择（kind='asn' 候选，fileBuf 非空才可选——红线下拉不吞失败模板的教训） */
+      /* v1.9.63 修复：fileBuf 是 ArrayBuffer，判空必须用 byteLength（.length 为 undefined 会把所有模板误过滤——
+         v1.9.62 引入的回归，与同步无关）；并按红线 33 补 broken 提示卡 + ↻ 重新同步按钮（对齐发票/订舱向导） */
       var allTpls0 = await db.all('templates');
-      var asnTpls = allTpls0.filter(function (t) { return t.kind === 'asn' && t.status === 'active' && t.fileBuf && t.fileBuf.length; });
+      var brokenAsnTpls = allTpls0.filter(function (t) { return t.kind === 'asn' && (!t.fileBuf || !t.fileBuf.byteLength); });
+      var asnSyncWarn = brokenAsnTpls.length
+        ? '<div id="asn-tpl-broken" class="card" style="border:2px solid #dc2626;background:#fef2f2;padding:12px 14px;margin:0 0 12px 0"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;color:#991b1b"><b>⚠ ' + brokenAsnTpls.length + ' 个 ASN 模板同步未完成</b>（模板文件拉取失败，未出现在下方候选里）。点击右侧按钮重新从团队库拉取模板文件。</div><button class="btn warn" id="asn-tpl-resync">↻ 重新同步模板</button></div></div>'
+        : '';
+      var asnTpls = allTpls0.filter(function (t) { return t.kind === 'asn' && t.status === 'active' && t.fileBuf && t.fileBuf.byteLength > 0; });
       if (!w.asnTplId || !asnTpls.some(function (t) { return t.id === w.asnTplId; })) w.asnTplId = asnTpls.length ? asnTpls[0].id : '';
       var tplOpts = asnTpls.map(function (t) {
         return '<option value="' + esc(t.id) + '"' + (t.id === w.asnTplId ? ' selected' : '') + '>' + esc(t.name || t.fileName || t.id) + '</option>';
       }).join('');
-      body.innerHTML = '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
+      body.innerHTML = asnSyncWarn + '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
         '<div style="margin-bottom:10px"><label>ASN 模板：</label><select id="asn-tpl" class="input" style="min-width:320px">' + (tplOpts || '<option value="">（模板库无 ASN 模板，请到设置页同步/上传）</option>') + '</select>' +
         '<span class="hint" style="margin-left:8px">谷仓入库格式（ASOS）与报关格式（KYT012）引擎自动识别版式</span></div>' +
         '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（不使用装箱清单）</option>' + pkOpts + '</select></div>' +
@@ -11719,6 +11724,27 @@
         '<div style="margin-top:14px"><button class="btn" id="asn-next0">下一步 →</button></div></div>';
       var _tplSel = document.getElementById('asn-tpl');
       if (_tplSel) _tplSel.onchange = function () { w.asnTplId = this.value; };
+      /* v1.9.63：ASN 模板「↻ 重新同步模板」按钮（对齐订舱向导 7202 行：重拉团队库修复 fileBuf 残缺） */
+      var rbAsn = document.getElementById('asn-tpl-resync');
+      if (rbAsn) rbAsn.onclick = async function () {
+        rbAsn.disabled = true; rbAsn.textContent = '正在重新同步…';
+        try {
+          var prAsn = await pullShared();
+          if (prAsn && prAsn.ok) {
+            var gotAsn = (await db.all('templates')).filter(function (t) {
+              return t.kind === 'asn' && t.status === 'active' && t.fileBuf && t.fileBuf.byteLength > 0;
+            });
+            toast('已重新同步，可用 ASN 模板 ' + gotAsn.length + ' 个', 'ok');
+            renderAsnStep();
+          } else {
+            toast('同步失败：' + ((prAsn && prAsn.error) || '未知'), 'err');
+            rbAsn.disabled = false; rbAsn.textContent = '↻ 重新同步模板';
+          }
+        } catch (e) {
+          toast('同步异常：' + e.message, 'err');
+          rbAsn.disabled = false; rbAsn.textContent = '↻ 重新同步模板';
+        }
+      };
       document.getElementById('asn-packing').onchange = function () { w.packingId = this.value; };
       Array.prototype.forEach.call(document.querySelectorAll('.asn-ord'), function (cb) {
         cb.onchange = function () {
@@ -11775,7 +11801,7 @@
           var pk2 = w.packingId ? await db.get('packings', w.packingId) : null;
           var tplRec = (await db.all('templates')).find(function (t) { return t.kind === 'asn' && t.id === w.asnTplId; }) ||
             (await db.all('templates')).find(function (t) { return t.kind === 'asn'; });
-          if (!tplRec || !tplRec.fileBuf) throw new Error('ASN 模板未同步，请到设置页清空缓存并重新同步');
+          if (!tplRec || !tplRec.fileBuf || !tplRec.fileBuf.byteLength) throw new Error('ASN 模板文件未同步完整，请回上一步点「↻ 重新同步模板」重拉');
           var tplWb = new ExcelJS.Workbook();
           await tplWb.xlsx.load(tplRec.fileBuf);
           var orders = [];
