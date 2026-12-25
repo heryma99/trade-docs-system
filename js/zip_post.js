@@ -267,9 +267,26 @@
               return /fitToPage=/.test(mm) ? mm.replace(/fitToPage="[^"]*"/, 'fitToPage="1"') : mm.replace('/>', ' fitToPage="1"/>');
             });
           } else if (/<sheetPr\b[^>]*\/>/.test(s)) {
+            /* 自闭合 <sheetPr/> → 展开后加 pageSetUpPr（此时无其他子元素，位置无争议） */
             s = s.replace(/<sheetPr\b([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>');
+          } else if (/<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/.test(s)) {
+            /* ★ v1.9.59：已有子元素的 <sheetPr> —— 必须把 pageSetUpPr 插到【</sheetPr> 之前】。
+               OOXML 的 CT_SheetPr 规定子元素顺序为：tabColor → outlinePr → pageSetUpPr → …
+               原实现插在开标签之后（tabColor 之前）→ 顺序违规 → Excel 拒绝打开整个工作簿
+               （Workbooks.Open 抛「Open 方法无效」，无修复提示）。
+               真实案例：WELLFAST 托书 sheet4（Attachment 页）—— ExcelJS 输出的 sheetPr 为
+                 <sheetPr><tabColor rgb="FF92D050"/></sheetPr>，被插成
+                 <sheetPr><pageSetUpPr fitToPage="1"/><tabColor …/></sheetPr> → 整份文件打不开。 */
+            s = s.replace(/(<sheetPr\b[^>]*>)([\s\S]*?)(<\/sheetPr>)/, function (mm, open, inner, close) {
+              /* inner 里若已有 pageSetUpPr（不带 fitToPage=1）则改它；否则追加到 inner 末尾 */
+              if (/<pageSetUpPr\b/.test(inner)) {
+                return open + inner.replace(/<pageSetUpPr\b[^>]*\/>/, '<pageSetUpPr fitToPage="1"/>') + close;
+              }
+              return open + inner + '<pageSetUpPr fitToPage="1"/>' + close;
+            });
           } else if (/<sheetPr\b[^>]*>/.test(s)) {
-            s = s.replace(/(<sheetPr\b[^>]*>)/, '$1<pageSetUpPr fitToPage="1"/>');
+            /* 形如 <sheetPr …> 但无 </sheetPr>（异常模板）→ 保守处理 */
+            s = s.replace(/(<sheetPr\b[^>]*>)/, '$1<pageSetUpPr fitToPage="1"/></sheetPr>');
           } else {
             s = s.replace(/(<worksheet\b[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
           }
@@ -676,7 +693,26 @@
           var oXml = await readEntry(E, oPath);
           if (!sXml || !oXml) continue;
           if (/<controls>/.test(oXml)) continue;              // 已有 → 不重复注入
-          var ctlM = sXml.match(/<controls>[\s\S]*?<\/controls>/);
+          /* ★ v1.9.59：<controls> 必须连同【外层 mc:AlternateContent 包装】一起搬。
+             源模板（Excel 亲产）的结构是双层嵌套：
+               <mc:AlternateContent><mc:Choice Requires="x14">
+                 <controls>
+                   <mc:AlternateContent><mc:Choice Requires="x14"><control .../></mc:Choice></mc:AlternateContent>
+                 </controls>
+               </mc:Choice></mc:AlternateContent>
+             即 <controls> 本身是 mc:AlternateContent 的子元素 —— CT_Worksheet 里 controls 组的
+             声明方式就是「mc:AlternateContent 包装的 controls」。
+             若只搬内层 <controls>…</controls>，它会直接挂在 <worksheet> 下 →
+             违反 schema → Excel 拒绝打开（Workbooks.Open 抛「Open 方法无效」，无修复提示）。
+             真实案例：WELLFAST 托书（2 个 ActiveX Button 宏按钮）。
+             修法：优先整体搬「外层 AlternateContent + 内层 controls」；找不到外层时才退回内层。 */
+          var ctlM = null;
+          var ctlOuter = sXml.match(/<mc:AlternateContent[^>]*>\s*<mc:Choice[^>]*>\s*(<controls>[\s\S]*?<\/controls>)\s*<\/mc:Choice>\s*<\/mc:AlternateContent>/);
+          if (ctlOuter) {
+            ctlM = [ctlOuter[0]];
+          } else {
+            ctlM = sXml.match(/<controls>[\s\S]*?<\/controls>/);
+          }
           if (!ctlM) continue;
 
           var sRelPath = sPath.replace(/([^/]+)$/, '_rels/$1.rels');
@@ -723,7 +759,17 @@
           });
           rep.ctrl += (newCtl.match(/<control\b/g) || []).length;
 
-          // 注入位置：legacyDrawing 之后，否则 </worksheet> 之前
+          /* ★ v1.9.59：注入位置必须符合 OOXML schema 的顶层元素顺序 ——
+             CT_Worksheet 规定：... pageSetup, headerFooter, rowBreaks, colBreaks,
+             customProperties, cellWatches, ignoredErrors, smartTags, drawing,
+             legacyDrawing, legacyDrawingHF, drawingHF, picture, oleObjects,
+             controls, webPublishItems, tableParts, extLst。
+             即 drawing → legacyDrawing → controls（controls 在最后）。
+             ExcelJS 输出的顺序是 legacyDrawing → controls（drawing 被它丢弃），
+             我的 B4.5 段又把 <drawing> 追加到了 </worksheet> 之前（即排在 controls 之后）→
+             顺序变成 legacyDrawing, controls, drawing —— 违反 schema →
+             Excel 直接拒绝打开（Workbooks.Open 抛「Open 方法无效」，无修复提示）。
+             修法：注入完成后统一重排这三个元素的相对位置（drawing → legacyDrawing → controls）。 */
           var oOut = /<legacyDrawing [^>]*\/>/.test(oXml)
             ? oXml.replace(/(<legacyDrawing [^>]*\/>)/, '$1' + newCtl)
             : oXml.replace('</worksheet>', newCtl + '</worksheet>');
@@ -773,6 +819,147 @@
           setText(E, dTarget, dOut.replace('</xdr:wsDr>', ex.blocks.join('') + '</xdr:wsDr>'));
           rep.sp += ex.blocks.length;
         }
+
+        /* B4.5) v1.9.59：补搬「源模板有、输出缺失」的 drawing 部件。
+           背景：ExcelJS 读模板时会整体丢弃 xl/drawings/drawing*.xml（ActiveX 按钮的宿主图形），
+           而 B4 段只做「往已存在的 drawing 里追加控件块」—— 输出根本没有 drawing 时整段空转，
+           结果：模板里的 ActiveX 按钮（ctrlProps + VML 都在、但宿主 drawing 没了）→ 按钮不可用。
+           本段：输出缺 drawing 而源有 → 整部件搬运 + 补 sheet 的 <drawing r:id> 引用 + 补 rels + 补 CT Override。
+           仅搬运 drawing 本体（控件链的 spid 与 VML o:spid 保持源样，不做任何改写）。
+
+           ★ 关键：源与输出的 sheet 文件名【不对应】—— ExcelJS 按 sheetId 命名输出
+             （源 sheet1/sheet2/sheet3 → 输出 sheet1/sheet4/sheet10，WELLFAST 即如此）。
+             故 sheet 归属必须按【workbook 中 <sheet> 的出现顺序】建立映射，
+             不能按文件名匹配（按文件名会漏掉 sheet2→sheet4，导致 drawing2 悬空 → Excel 拒开文件）。 */
+        var _sheetOrder = [];
+        try {
+          var _wbTxt = await readEntry(E, 'xl/workbook.xml');
+          if (_wbTxt) {
+            var _wbRels = await readEntry(E, 'xl/_rels/workbook.xml.rels');
+            var _rid2tgt = {};
+            if (_wbRels) (_wbRels.match(/<Relationship[^>]*\/>/g) || []).forEach(function (rr) {
+              var im = rr.match(/Id="([^"]+)"/), tm = rr.match(/Target="([^"]+)"/);
+              if (im && tm) _rid2tgt[im[1]] = tm[1].replace(/^\/?worksheets\//, '');
+            });
+            (_wbTxt.match(/<sheet [^>]*\/>/g) || []).forEach(function (sh) {
+              var rid = (sh.match(/r:id="([^"]+)"/) || [])[1];
+              var tgt = rid ? _rid2tgt[rid] : '';
+              if (tgt) _sheetOrder.push('xl/worksheets/' + tgt);
+            });
+          }
+        } catch (eSO) {}
+        // 源侧同样按 <sheet> 顺序取 sheetId → 文件名
+        var _srcSheetOrder = [];
+        try {
+          var _swb = await readEntry(srcEntries, 'xl/workbook.xml');
+          if (_swb) {
+            var _swbRels = await readEntry(srcEntries, 'xl/_rels/workbook.xml.rels');
+            var _srid2tgt = {};
+            if (_swbRels) (_swbRels.match(/<Relationship[^>]*\/>/g) || []).forEach(function (rr) {
+              var im = rr.match(/Id="([^"]+)"/), tm = rr.match(/Target="([^"]+)"/);
+              if (im && tm) _srid2tgt[im[1]] = tm[1].replace(/^\/?worksheets\//, '');
+            });
+            (_swb.match(/<sheet [^>]*\/>/g) || []).forEach(function (sh) {
+              var rid = (sh.match(/r:id="([^"]+)"/) || [])[1];
+              var tgt = rid ? _srid2tgt[rid] : '';
+              if (tgt) _srcSheetOrder.push('xl/worksheets/' + tgt);
+            });
+          }
+        } catch (eSSO) {}
+
+        var outDrawingSet = {};
+        for (var od3 in E) if (/^xl\/drawings\/drawing\d+\.xml$/.test(od3)) outDrawingSet[od3] = true;
+        var srcDrawingList = [];
+        for (var sd3 in srcEntries) if (/^xl\/drawings\/drawing\d+\.xml$/.test(sd3)) srcDrawingList.push(sd3);
+        srcDrawingList.sort();
+        for (var sdi = 0; sdi < srcDrawingList.length; sdi++) {
+          var sdPath = srcDrawingList[sdi];
+          if (outDrawingSet[sdPath]) continue;
+          // 该 drawing 所属的源 sheet（按源 sheet rels 里的 Target 判定）
+          var ownerIdx = -1, ownerSheet = null, ownerRels = null;
+          for (var ssi = 0; ssi < _srcSheetOrder.length; ssi++) {
+            var rp = _srcSheetOrder[ssi].replace(/([^/]+)$/, '_rels/$1.rels');
+            if (!srcEntries[rp]) continue;
+            var rTxt = await readEntry(srcEntries, rp);
+            if (!rTxt) continue;
+            if (rTxt.indexOf('../drawings/' + sdPath.split('/').pop()) >= 0) { ownerIdx = ssi; ownerSheet = _srcSheetOrder[ssi]; ownerRels = rp; break; }
+          }
+          if (!ownerSheet) continue;
+          var sdBytes = await readEntryBytes(srcEntries, sdPath);
+          if (!sdBytes) continue;
+          setBytes(E, sdPath, sdBytes);
+          rep.parts++;
+          // 输出侧：按【顺序索引】对应（★ 不能按文件名）
+          var outSheet = (ownerIdx >= 0 && _sheetOrder[ownerIdx]) ? _sheetOrder[ownerIdx] : null;
+          if (!outSheet || !E[outSheet]) continue;
+          var outRels = outSheet.replace(/([^/]+)$/, '_rels/$1.rels');
+          var orTxt = await readEntry(E, outRels);
+          if (orTxt === null || orTxt === undefined) continue;
+          var dFile = sdPath.split('/').pop();
+          if (orTxt.indexOf('../drawings/' + dFile) < 0) {
+            var newRid = 'rId' + (maxRid(orTxt) + 1);
+            setText(E, outRels, orTxt.replace('</Relationships>',
+              '<Relationship Id="' + newRid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/' + dFile + '"/></Relationships>'));
+            var sTxt = await readEntry(E, outSheet);
+            if (sTxt && !/<drawing [^>]*\/>/.test(sTxt)) {
+              setText(E, outSheet, sTxt.replace('</worksheet>', '<drawing r:id="' + newRid + '"/></worksheet>'));
+            }
+          }
+          // Content_Types Override
+          var ctTxt = await readEntry(E, '[Content_Types].xml');
+          if (ctTxt && ctTxt.indexOf('/' + sdPath) < 0) {
+            setText(E, '[Content_Types].xml', ctTxt.replace('</Types>',
+              '<Override PartName="/' + sdPath + '" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'));
+          }
+        }
+
+        /* B4.6) v1.9.59：统一重排各 sheet 顶层元素顺序（drawing → legacyDrawing → controls）。
+           OOXML CT_Worksheet 的元素顺序是强约束：
+             ... pageSetup, headerFooter, rowBreaks, colBreaks, customProperties, cellWatches,
+             ignoredErrors, smartTags, drawing, legacyDrawing, legacyDrawingHF, drawingHF,
+             picture, oleObjects, controls, webPublishItems, tableParts, extLst
+           即 drawing 必须在 legacyDrawing 之前，controls 必须在最后。
+           ExcelJS 输出为 legacyDrawing → controls（B4 段注入 controls 时挂在 legacyDrawing 之后），
+           而 B4.5 又把 <drawing> 追加到 </worksheet> 之前 → 顺序变成 legacyDrawing, controls, drawing
+           —— 违反 schema → Excel 直接拒绝打开（Workbooks.Open 抛「Open 方法无效」，无修复提示）。
+           本段在全部注入完成后，对每个 worksheet 统一重排这三个元素（其余内容与顺序一律不动）。 */
+        try {
+          for (var _wp in E) {
+            if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(_wp)) continue;
+            var _wx = await readEntry(E, _wp);
+            if (!_wx) continue;
+            var _grab = function (x, t) {
+              if (t === 'controls') {
+                /* ★ controls 可能被外层 <mc:AlternateContent><mc:Choice Requires="x14"> 包裹
+                   （Excel 亲产模板的结构）—— 必须整体提取这一段，否则拆出来就违反 schema。 */
+                var mo = x.match(/<mc:AlternateContent[^>]*>\s*<mc:Choice[^>]*>\s*<controls>[\s\S]*?<\/controls>\s*<\/mc:Choice>\s*<\/mc:AlternateContent>/);
+                if (mo) return mo[0];
+                var mc = x.match(/<controls\b[^>]*>[\s\S]*?<\/controls>/);
+                return mc ? mc[0] : null;
+              }
+              var ms = x.match(new RegExp('<' + t + '\\b[^>]*/>'));
+              return ms ? ms[0] : null;
+            };
+            var _d = _grab(_wx, 'drawing'), _l = _grab(_wx, 'legacyDrawing'), _c = _grab(_wx, 'controls');
+            if (!_d || !_l) continue;                       // 没有这两个就不动
+            var _y = _wx;
+            if (_c) {
+              if (_c.indexOf('<mc:AlternateContent') === 0) {
+                // 整体 AlternateContent 包裹：从 XML 里移除该整段
+                var _rmRe = new RegExp(_c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+                _y = _y.replace(_rmRe, '');
+              } else {
+                _y = _y.replace(/<controls\b[^>]*>[\s\S]*?<\/controls>/, '');
+              }
+            }
+            _y = _y.replace(/<drawing\b[^>]*\/>/, '').replace(/<legacyDrawing\b[^>]*\/>/, '');
+            var _rebuilt = _d + _l + (_c || '');
+            // 放在 extLst 之前（若存在），否则 </worksheet> 之前
+            if (/<extLst>/.test(_y)) _y = _y.replace(/<extLst>/, _rebuilt + '<extLst>');
+            else _y = _y.replace('</worksheet>', _rebuilt + '</worksheet>');
+            if (_y !== _wx) setText(E, _wp, _y);
+          }
+        } catch (eOrd2) {}
 
         // B5) VML：补 _x0000_t201 形状 + 补回 vml 的 .rels
         var vmlSrc = [];

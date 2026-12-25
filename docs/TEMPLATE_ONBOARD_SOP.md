@@ -72,3 +72,10 @@
   - **G2（红线 42 + userdata 比对铁律）**：模板二进制变更必须 bump `updatedAt` 且其余 stores 零漂移。
   - **G3（红线 87）**：版本 title 仅本版（<=200 字符、版本号<=1）、当前版本 `?v=` >=20 处且无更高版本残留、版本号递增、上一版归档至 `CHANGELOG.md`。
   - **G4（红线 85）**：引擎 `REQUIRED_FIELDS.booking`、UI 校验入口、订舱单模板 `mapping.required` 均不含 POL/POD/运费条款；发票类（kind=invoice）按 v1.9.19 豁免。
+
+## v1.9.59 新增：ZIP 层 schema 三红线（WELLFAST 托书实证）
+
+1. **`<controls>` 必须连带外层 `<mc:AlternateContent>` 包装一起搬**——Excel 亲产模板的结构是双层嵌套；只搬内层 `<controls>` 会挂在 `<worksheet>` 下 → 违反 CT_Worksheet → Excel 拒开（`Workbooks.Open` 抛「Open 方法无效」，无修复提示）。
+2. **worksheet 顶层元素顺序**：`drawing → legacyDrawing → controls`。ExcelJS 丢弃 drawing、zip_post 又把 `<drawing>` 追加到 `</worksheet>` 前，会造成 `legacyDrawing, controls, drawing` 的违规顺序 → 同样拒开。
+3. **`<sheetPr>` 子元素顺序**：`tabColor → outlinePr → pageSetUpPr`。把 `<pageSetUpPr fitToPage="1"/>` 插在 `<sheetPr>` 开标签之后（tabColor 之前）→ 顺序违规 → 拒开；必须插到 `</sheetPr>` 之前。
+4. **`<cols>` 末条 `max="16384"`** 会让 ExcelJS 为每行每列生成带样式的空单元格 → 写出时 dimension 撑到第 71 列（多出空白栏）。收敛到实际最大列即可。

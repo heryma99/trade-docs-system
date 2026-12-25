@@ -829,6 +829,21 @@
       freightTerms: meta.freightTerms || '',
       shippingMarks: meta.shippingMarks || 'N/M',
       marks: (String(meta.shippingMarks || '') === 'N/M') ? '' : String(meta.shippingMarks || ''),
+      /* v1.9.59：WELLFAST 专用键 ——
+         marksRaw：唛头原值（不回落发票号）。原 marks 分支在无唛头时回落 data.invoiceNo，
+           写入 C42 值区虽不破坏标签，但会把发票号当唛头，属业务错误 → 本键不回落。
+         hsCodes：明细 HS 码逐行（每 SKU 一行，与品名 W42 的多行形态对齐）。
+         pkgType：包装类别（WELLFAST 明细区 Q42:V52，模板 Master Data 用 'ctns'）。
+         wfShipBy / wfIncoterm / wfFreightPayable / wfTrucking / wfCustoms：
+           右侧 6 组选项值区的文案，选项字典取自模板自带的 Master Data 页（勿自造文案）。 */
+      marksRaw: String(meta.shippingMarks || '') === 'N/M' ? '' : String(meta.shippingMarks || ''),
+      hsCodes: (function () { var pb = []; (items || []).forEach(function (it) { var hs = String(it.hsCode || '').trim(); if (hs && pb.indexOf(hs) < 0) pb.push(hs); }); return pb.join(String.fromCharCode(10)); })(),
+      pkgType: (totals.boxCount ? 'ctns' : ''),
+      wfShipBy: meta.wfShipBy || '',
+      wfIncoterm: meta.wfIncoterm || (meta.incoterms ? String(meta.incoterms).toUpperCase() : ''),
+      wfFreightPayable: meta.wfFreightPayable || (meta.freightTerms ? (String(meta.freightTerms).toUpperCase().indexOf('PREPAID') >= 0 ? 'Prepaid 预付' : 'Collect 到付') : ''),
+      wfTrucking: meta.wfTrucking || '',
+      wfCustoms: meta.wfCustoms || '',
       nameBiHs: (function () { var pb = []; (items || []).forEach(function (it) { var cn = String((it._nameCn != null && it._nameCn !== '') ? it._nameCn : (it.nameCn || '')).trim(); var en = String((it._name != null && it._name !== '') ? it._name : (it.nameEn || '')).trim(); var hs = String(it.hsCode || '').trim(); var v4 = (cn + (en ? ' (' + en + ')' : '') + (hs ? ' ' + hs : '')).trim(); if (v4 && pb.indexOf(v4) < 0) pb.push(v4); }); return pb.join(String.fromCharCode(10)); })(),
       dimsTxt: (function () { var ds = []; (items || []).forEach(function (it) { var d = String(it.dims || '').trim(); if (d && ds.indexOf(d) < 0) ds.push(d); }); return ds.join(String.fromCharCode(10)); })(),
       batteryQty: meta.batteryQty || '', cargoBattery: meta.cargoBattery || '',
@@ -1313,10 +1328,54 @@
            PO# 残留坐标，越界写入会撑开工作表 dimension / 打印多一页（PO 已有 F33 落位） */
       F48: 'crd', B34: 'vessel', I26: 'brandShortParen', I28: 'hasBatteryMark'
     } },
-    { name: 'WELLFAST', mode: 'sea', cells: {
-      C8: 'shipper', C17: 'consignee', C32: 'pol', C35: 'pod', D39: 'marks', C57: 'remark',
-      K42: 'boxCountNum', W42: 'nameBi'
-    } },
+    /* v1.9.59：WELLFAST 托书（原始 T22_WELLFAST_托书.xls，3 sheet：Shipping Order Form / Attachment / Master Data）
+       坐标依据（原件逐格取证 + Excel COM 渲染）：
+         C8  : Shipper 值区（C8:AE12，黄色必填）      C17 : Consignee 值区（C17:AE23）
+         C25 : Notify Party 值区（C25:AE29）            C32 : Place of Receipt 值区（C32:N32）
+         C35 : Port of Discharge 值区（C35:N35）        C42 : 唛头值区（C42:J52）★原 D39 是 C39:H41 标签合并的从格，
+                                                              写从格会回写主格 → 「Marks & Numbers 唛头」标签被订单号顶掉
+         C57 : Special Instructions 值区（C57:AD57）
+         K42 : 包装件数值区（K42:P52）  Q42 : 包装类别值区（Q42:V52）
+         W42 : 货物描述值区（W42:AK52）  AL42 : HS Code 值区（AL42:AQ52）
+         AR42 : 毛重值区（AR42:AX52）   AY42 : 体积值区（AY42:BF42）
+         AG25 : Cargo Ready Date 值区   AT25 : Ship By 值区
+         AG27 : Trucking Service 值区   AT27 : Custom Service 值区
+         AG29 : Incoterm 值区            AT29 : Freight Payable 值区
+         AG32 : ETD 值区                 AT32 : Vessel/Voyage 值区
+         AG35 : B/L ISSUE 值区
+       ★ 6 组选项值区的文案取自模板 Master Data 页的选项字典（原件自带，勿自造文案）。 */
+    { name: 'WELLFAST', mode: 'sea',
+      extraFields: [
+        { key: 'crd', label: 'Cargo Ready Date 备货日期', type: 'date' },
+        { key: 'etd', label: 'ETD 预计开航期', type: 'date' },
+        { key: 'vessel', label: 'Vessel / Voyage 船 / 航次', type: 'text' },
+        { key: 'blType', label: 'B/L ISSUE 签单方式', type: 'select', options: ['ORGIN 正本提单', 'TELEX RELEASE 电放', 'B/L ISSUE 3RD PLACE 第三地'] },
+        { key: 'wfTrucking', label: 'Trucking Service 拖车服务', type: 'select', options: ['Yes 委托', 'No 自理'] },
+        { key: 'wfCustoms', label: 'Custom Service 报关服务', type: 'select', options: ['Yes 委托', 'No 自理'] },
+        { key: 'wfIncoterm', label: 'Incoterm 贸易条款', type: 'select', options: ['FOB 船上交货', 'EXW 工厂交货', 'CFR 成本加运费', 'CIF 成本加运保费', 'CPT 运费付至', 'CIP 运保费付至', 'FCA 货交承运人', 'FAS 装运港船边交货', 'DAT 指定终端交货', 'DAP 指定目的地交货', 'DDP 完税后交货'] },
+        { key: 'wfFreightPayable', label: 'Freight Payable 付款方式', type: 'select', options: ['Collect 到付', 'Prepaid 预付', '3rd Party 第三方付款'] },
+        { key: 'wfShipBy', label: 'Ship By 运输方式', type: 'select', options: ['FCL 海运整箱', 'LCL 海运拼箱', 'AIR 空运', 'SEA/AIR FCL 海空联运整箱', 'SEA/AIR LCL 海空联运拼箱', 'Railage FCL 铁路整箱'] }
+      ], cells: {
+      C8: 'shipper', C17: 'consignee', C25: 'notifyBlock',
+      C32: 'pol', C35: 'pod', C42: 'marksRaw', C57: 'remark',
+      K42: 'boxCountNum', Q42: 'pkgType', W42: 'nameBi',
+      AL42: 'hsCodes', AR42: 'totalGw', AY42: 'totalVolume',
+      AG25: 'crd', AT25: 'wfShipBy',
+      AG27: 'wfTrucking', AT27: 'wfCustoms',
+      AG29: 'wfIncoterm', AT29: 'wfFreightPayable',
+      AG32: 'etd', AT32: 'vessel', AG35: 'blType'
+    }, noFill: [
+      /* v1.9.59：noFill 保护「标签格 + 被通用填充误写的目标格」——
+         C7/C16/C24/C31/C34/C56/C60/C63/C64 为标签行；C39「Marks & Numbers 唛头」为标签（值写 C42）；
+         AG22/AG24/AG26/AG28/AG31/AG34/AT22/AT24/AT26/AT28/AT31 为右侧块标签行；
+         AS22/BG24 为标签右侧单格（引擎通用填充的 fallback 会把值写进去）；
+         R13/R14/C13/C14 为「Contact/Phone/Email/Fax」标签行（R14「Fax 传真」曾被通用填充清空）。 */
+      'C7', 'C16', 'C24', 'C31', 'C34', 'C39', 'C56', 'C60', 'C63', 'C64',
+      'R13', 'R14', 'C13', 'C14',
+      'AG22', 'AG24', 'AG26', 'AG28', 'AG31', 'AG34',
+      'AT22', 'AT24', 'AT26', 'AT28', 'AT31',
+      'AS22', 'BG24'
+    ] },
     { name: 'SINOTEK', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
       B13: 'marks',
       /* v1.9.43：A2/A8 改用完整块（含联系人/电话/EORI，对应原标签 5 项）； */
@@ -1731,6 +1790,17 @@
       if (spec === 'flight') return String(data.flight || '');
       /* v1.9.7 凯迪拍板：唛头二选一——有唛头用唛头，无唛头（含 N/M）用委托号兜底 */
       if (spec === 'marks') { var mk = String(data.shippingMarks || ''); if (mk === 'N/M' || !mk) mk = String(data.invoiceNo || ''); return mk; }
+      /* v1.9.59：WELLFAST 专用键分支（与 buildDocData return 两处同步 —— 红线 5）
+         marksRaw：唛头原值，不回落发票号（回落发票号会把单号当唛头，属业务错误）。
+         其余为右侧 6 组选项值区文案 + 明细区 HS 码 / 包装类别。 */
+      if (spec === 'marksRaw') return String(data.marksRaw || '');
+      if (spec === 'hsCodes') return String(data.hsCodes || '');
+      if (spec === 'pkgType') return String(data.pkgType || '');
+      if (spec === 'wfShipBy') return String(data.wfShipBy || '');
+      if (spec === 'wfIncoterm') return String(data.wfIncoterm || '');
+      if (spec === 'wfFreightPayable') return String(data.wfFreightPayable || '');
+      if (spec === 'wfTrucking') return String(data.wfTrucking || '');
+      if (spec === 'wfCustoms') return String(data.wfCustoms || '');
       if (spec === 'remark') return String(data.remark || '');
       if (spec === 'pickup') return String(data.pickup || '').replace('T', ' '); // datetime-local 值规范化
       if (spec === 'cutoff') return String(data.cutoff || '').replace('T', ' ');
