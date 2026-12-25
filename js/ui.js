@@ -11824,16 +11824,17 @@
       if (layout === 'asos') {
         var P = TD.asnEngine.asosRows(ctxP);
         unmapped = P.unmapped;
-        previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>报关行号</th><th>S/O</th><th>P.O#</th><th>Territory</th><th>ITEM# (E)</th><th>总个数</th><th>箱数</th><th>净重KG</th><th>毛重KG</th><th>长×宽×高</th><th>体积</th><th>标准</th></tr>' +
+        previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>报关行号</th><th>S/O</th><th>P.O#</th><th>Territory</th><th>ITEM# (E)</th><th>混装编号 (F)</th><th>总个数</th><th>箱数</th><th>净重KG</th><th>毛重KG</th><th>长×宽×高</th><th>体积</th><th>标准</th></tr>' +
           P.rows.map(function (rw, ri) {
             return '<tr><td>' + (ri + 1) + '</td><td>' + esc(rw.cells.A) + '</td><td>' + esc(rw.cells.B) + '</td><td>' + esc(rw.cells.C) + '</td><td>' + esc(rw.cells.D) + '</td>' +
               '<td>' + (rw.cells.E ? esc(rw.cells.E) + (rw.itemKey ? '<div class="hint">' + esc(rw.itemKey) + '</div>' : '') : '<span class="hint">未映射</span>') + '</td>' +
+              '<td>' + esc(rw.cells.F) + '</td>' +
               '<td class="num">' + esc(rw.cells.H) + '</td><td class="num">' + esc(rw.cells.I) + '</td>' +
               '<td class="num">' + esc(rw.cells.K) + '</td><td class="num">' + esc(rw.cells.L) + '</td>' +
               '<td class="num">' + esc([rw.cells.M, rw.cells.N, rw.cells.O].filter(function (v) { return v !== ''; }).join('×')) + '</td>' +
               '<td class="num">' + esc(rw.cells.P) + '</td><td>' + esc(rw.cells.Q) + '</td></tr>';
           }).join('') + '</table></div>' +
-          '<p class="hint">SKU→ITEM 映射：共 ' + P.rows.length + ' 行，' + unmapped + ' 行 ITEM 编码未映射（对照表补录后自动带出，导出留空）；混装编号/混板编号/板数/备品/拆装/EDI/月结按拍板留空</p>';
+          '<p class="hint">SKU→ITEM 映射：共 ' + P.rows.length + ' 行，' + unmapped + ' 行 ITEM 编码未映射（对照表补录后自动带出，导出留空）；混装编号=内部订单号-箱号（同箱共用，箱级信息只写首行）；混板编号/板数/备品/拆装/EDI/月结按拍板留空</p>';
       } else {
         previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>款号/SKU</th><th>品名</th><th>数量</th><th>总净重</th><th>总毛重</th><th>尺寸</th></tr>' +
           lines.slice(0, 50).map(function (ln, ri) {

@@ -229,8 +229,12 @@
       if (!gwVal && d.gw) gwVal = Math.round(d.gw * num(ln.qty) * 1000) / 1000;
       var nwVal = num(ln.nwTotal);
       if (!nwVal && d.nw) nwVal = Math.round(d.nw * num(ln.qty) * 1000) / 1000;
+      /* v1.9.70 用户拍板：混装编号 F = 内部订单号-箱号（同箱多行共用），字母大写、编号唯一；
+         与箱级信息「只在 F 组首行填箱数/尺寸/体积」的已填版规律严格同源 */
+      var mixNo = (ln.orderNo && ln.boxNo)
+        ? (s(ln.orderNo).toUpperCase() + '-' + s(ln.boxNo).toUpperCase()) : '';
       return { sku: ln.sku, nameCn: key, item: item, itemKey: itemKey,
-        cells: { A: grp[key], B: so, C: po, D: terr, E: item, F: '', G: '',
+        cells: { A: grp[key], B: so, C: po, D: terr, E: item, F: mixNo, G: '',
           H: num(ln.qty) || '', I: ln._first ? (num(ln.ctns) || 1) : '', J: '',
           K: nwVal || '', L: gwVal || '',
           M: ln._first ? (dm[0] || '') : '', N: ln._first ? (dm[1] || '') : '', O: ln._first ? (dm[2] || '') : '',
