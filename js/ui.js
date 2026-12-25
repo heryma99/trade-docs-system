@@ -1128,7 +1128,7 @@
 
 
 
-        if (exist.some(function (p) { return p.hash === hash; })) { toast('该装箱清单已导入过（内容完全相同），已拦截重复导入', 'err'); return; }
+        var oldSame = exist.filter(function (p) { return p.hash === hash; })[0] || null;
 
 
 
@@ -1144,6 +1144,16 @@
 
 
 
+        /* v1.9.69：v1.9.67 之前导入的装箱清单缺 YAT/MDA/目的国/SKU 四列（asosSo/asosPo/asosTerr/asosItem），
+           旧记录按 hash 会被重复导入拦截、永远无法升级 → 同文件重传时允许「升级替换」，
+           保留原 id 与 createdAt 防已关联订单断链；普通清单重复导入仍照旧拦截 */
+        var hasAsos = (pk.boxes || []).some(function (b) { return b.asosSo !== undefined || b.asosItem !== undefined; });
+        var oldHasAsos = !!(oldSame && (oldSame.boxes || []).some(function (b) { return b.asosSo !== undefined || b.asosItem !== undefined; }));
+        if (oldSame && !(hasAsos && !oldHasAsos)) { toast('该装箱清单已导入过（内容完全相同），已拦截重复导入', 'err'); return; }
+        if (oldSame) {
+          pk.id = oldSame.id; pk.createdAt = oldSame.createdAt;
+          toast('旧版解析记录缺 ASOS 专列，已用新解析器升级替换（保留订单关联）', 'ok');
+        }
         await db.put('packings', pk);
 
 
