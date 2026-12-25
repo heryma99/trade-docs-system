@@ -11666,6 +11666,7 @@
   var asnSteps = ['选订单/装箱', '填报关表头', '预览·导出'];
   var asnHeadFields = [
     ['exportDate','出口日期','text'],['preparer','制单联系人','text'],['so','SO','text'],['po','PO','text'],
+    ['territory','Territory code（ASOS 仓库代码，默认 FC01）','text'],
     ['warehouse','PREPACK/WAREHOUSE','text'],['pod','Port of Discharge','text'],['destCountry','最终目的国','text'],
     ['incoterms','成交方式','text'],['supervision','监管方式','text'],['dutyNature','征免性质','text'],
     ['contractNo','合同协议号','text'],['contractDate','合同签约时间','text'],['crd','装运期/货好日期','text'],
@@ -11702,11 +11703,22 @@
       var pkOpts = pks.map(function (p) {
         return '<option value="' + esc(p.id) + '"' + (w.packingId === p.id ? ' selected' : '') + '>' + esc(p.name || p.fileName || p.id) + '</option>';
       }).join('');
+      /* v1.9.62：ASN 模板选择（kind='asn' 候选，fileBuf 非空才可选——红线下拉不吞失败模板的教训） */
+      var allTpls0 = await db.all('templates');
+      var asnTpls = allTpls0.filter(function (t) { return t.kind === 'asn' && t.status === 'active' && t.fileBuf && t.fileBuf.length; });
+      if (!w.asnTplId || !asnTpls.some(function (t) { return t.id === w.asnTplId; })) w.asnTplId = asnTpls.length ? asnTpls[0].id : '';
+      var tplOpts = asnTpls.map(function (t) {
+        return '<option value="' + esc(t.id) + '"' + (t.id === w.asnTplId ? ' selected' : '') + '>' + esc(t.name || t.fileName || t.id) + '</option>';
+      }).join('');
       body.innerHTML = '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
+        '<div style="margin-bottom:10px"><label>ASN 模板：</label><select id="asn-tpl" class="input" style="min-width:320px">' + (tplOpts || '<option value="">（模板库无 ASN 模板，请到设置页同步/上传）</option>') + '</select>' +
+        '<span class="hint" style="margin-left:8px">谷仓入库格式（ASOS）与报关格式（KYT012）引擎自动识别版式</span></div>' +
         '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（不使用装箱清单）</option>' + pkOpts + '</select></div>' +
         '<table class="grid"><tr><th></th><th>订单号</th><th>买家</th><th>国家</th></tr>' +
         (rows || '<tr><td colspan="4" class="empty">暂无订单</td></tr>') + '</table>' +
         '<div style="margin-top:14px"><button class="btn" id="asn-next0">下一步 →</button></div></div>';
+      var _tplSel = document.getElementById('asn-tpl');
+      if (_tplSel) _tplSel.onchange = function () { w.asnTplId = this.value; };
       document.getElementById('asn-packing').onchange = function () { w.packingId = this.value; };
       Array.prototype.forEach.call(document.querySelectorAll('.asn-ord'), function (cb) {
         cb.onchange = function () {
@@ -11727,7 +11739,7 @@
       var sh = shList.filter(function (p) { return p.id === w.asnShipperId; })[0] || shList[0] || {};
       if (!w.asnShipperId && shList[0]) w.asnShipperId = shList[0].id;
       var shOpts = shList.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === w.asnShipperId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
-      var defs = { exportDate: TD.masterExport.today(), preparer: sh.contact || '', warehouse: 'WAREHOUSE', destCountry: '西班牙', incoterms: 'FOB', supervision: '一般贸易', boxPrefix: 'CTN' };
+      var defs = { exportDate: TD.masterExport.today(), preparer: sh.contact || '', warehouse: 'WAREHOUSE', destCountry: '西班牙', incoterms: 'FOB', supervision: '一般贸易', boxPrefix: 'CTN', territory: 'FC01' };
       var fields = asnHeadFields.map(function (f) {
         var val = w.head[f[0]] !== undefined ? w.head[f[0]] : (defs[f[0]] || '');
         return '<div><label>' + esc(f[1]) + '</label><input id="asn-h-' + f[0] + '" value="' + esc(val) + '"></div>';
@@ -11761,7 +11773,8 @@
         this.disabled = true; this.textContent = '生成中…';
         try {
           var pk2 = w.packingId ? await db.get('packings', w.packingId) : null;
-          var tplRec = (await db.all('templates')).find(function (t) { return t.kind === 'asn'; });
+          var tplRec = (await db.all('templates')).find(function (t) { return t.kind === 'asn' && t.id === w.asnTplId; }) ||
+            (await db.all('templates')).find(function (t) { return t.kind === 'asn'; });
           if (!tplRec || !tplRec.fileBuf) throw new Error('ASN 模板未同步，请到设置页清空缓存并重新同步');
           var tplWb = new ExcelJS.Workbook();
           await tplWb.xlsx.load(tplRec.fileBuf);

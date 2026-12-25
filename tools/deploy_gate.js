@@ -18,7 +18,7 @@ const zlib = require('zlib');
 const REPO = 'heryma99/trade-docs-system';
 const BRANCH = 'main';
 const CORE = ['index.html', 'CHANGELOG.md', 'js/engine.js', 'js/ui.js', 'userdata.json'];
-const WHITELIST_RE = /^(?:index\.html|CHANGELOG\.md|README\.md|userdata\.json|docs\/TEMPLATE_ONBOARD_SOP\.md|tools\/deploy_gate\.js|js\/(?:engine|zip_post|ui|audit|validator|asn_engine|exporter|db|seed|order_pick|parser|preview|adapters|master_export|real_templates|product_image_map|sku_dims|sku_image_index|sku_image_pack|sku_image_url_index|price_data|feishu_weight_data|declare_data(?:\.part\d{2})?)\.js|templates\/tpl_[A-Za-z0-9_.-]+\.xlsx)$/;
+const WHITELIST_RE = /^(?:index\.html|CHANGELOG\.md|README\.md|userdata\.json|docs\/TEMPLATE_ONBOARD_SOP\.md|tools\/deploy_gate\.js|js\/(?:engine|zip_post|ui|audit|validator|asn_engine|exporter|db|seed|order_pick|parser|preview|adapters|master_export|real_templates|product_image_map|sku_dims|sku_image_index|sku_image_pack|sku_image_url_index|price_data|feishu_weight_data|asos_item_data|declare_data(?:\.part\d{2})?)\.js|templates\/tpl_[A-Za-z0-9_.-]+\.xlsx)$/;
 const NON_REQUIRED_BOOKING = ['pol', 'pod', 'freightTerms'];
 
 function blobSha(b) {
@@ -227,7 +227,13 @@ function gateG2(r, staging, live) {
   for (const k of changedTpls) {
     const t = (S.stores.templates || []).find(x => x.filePath === k || (x.fileName && x.fileName === path.basename(k)));
     const old = t && LMap[t.id];
-    if (!t || !old || !(t.updatedAt > old.updatedAt) || t.fileSize !== staging[k].length) {
+    if (!t) { bumpOk = false; drift.push(k + ' 无 userdata 条目'); continue; }
+    if (!old) {
+      // v1.9.62：新增模板放行——fileSize 必须与 staging 二进制一致
+      if (t.fileSize !== staging[k].length) { bumpOk = false; drift.push(k + ' 新增但 fileSize 不符'); }
+      continue;
+    }
+    if (!(t.updatedAt > old.updatedAt) || t.fileSize !== staging[k].length) {
       bumpOk = false;
       drift.push(k + ' updatedAt ' + (old && old.updatedAt) + '->' + (t && t.updatedAt));
     }
@@ -238,7 +244,8 @@ function gateG2(r, staging, live) {
     const a = JSON.stringify(L.stores[store]), b = JSON.stringify(S.stores[store]);
     if (a === b) continue;
     if (store === 'templates') {
-      const onlyInS = Object.keys(SMap).filter(id => !LMap[id]);
+      const onlyInS = Object.keys(SMap).filter(id => !LMap[id] &&
+        !(SMap[id].filePath && changedTpls.includes(SMap[id].filePath))); // v1.9.62 新增模板放行
       const onlyInL = Object.keys(LMap).filter(id => !SMap[id]);
       const mod = Object.keys(SMap).filter(id => LMap[id] && JSON.stringify(SMap[id]) !== JSON.stringify(LMap[id]));
       if (onlyInS.length || onlyInL.length || mod.some(id => !changedTpls.some(k =>

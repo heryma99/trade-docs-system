@@ -117,10 +117,70 @@
   }
 
   /** 主入口：把数据填入模板 workbook */
+  /* v1.9.62 ASOS 谷仓入库格式（用户 2026-12-25 提供空白+已填版实证拍板）：
+   *  - 版式识别：首 sheet A1==='报关单行号' → asos（21 列 A-U，数据行第 5 行起，表头 1-4 行模板自带不写）
+   *  - 映射：B=head.so（手填 YAX 入库号）｜C=head.po（订单 PO 直取）｜D=head.territory 默认 FC01
+   *          E=asos_item_data.js 的 SKU→ASOS ITEM 编码（无映射留空，不编造）
+   *          A=报关品名行号（按申报中文品名分组出现顺序编号）
+   *          H=qty｜I=ctns｜K/L=装箱行总净/毛重优先，主数据单件×数量兜底｜M/N/O=箱规｜P=体积(缺省按箱规换算)｜Q='CTN'
+   *          F 混装编号/G 混板编号/J 板数/R 备品/S 拆装编号/T EDI/U 月结 = 系统无来源，留空（用户拍板）
+   */
+  function detectLayout(wb) {
+    try {
+      var ws0 = wb.worksheets && wb.worksheets[0];
+      if (ws0 && s(ws0.getCell('A1').value) === '报关单行号') return 'asos';
+    } catch (e) {}
+    return 'kyyt012';
+  }
+  function asosItemOf(sku) {
+    try {
+      var g = typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : null);
+      var m = g && g.TD && g.TD.asosItemData;
+      return m ? s(m[sku]) : '';
+    } catch (e) { return ''; }
+  }
+  function fillAsos(ws, ctx) {
+    var h = ctx.head || {};
+    var lines = packLines(ctx.packing);
+    var grp = {}, nextGrp = 1;
+    lines.forEach(function (ln) {
+      var d = ctx.declareMap[ln.sku] || {};
+      var key = s(d.nameCn) || s(ln.nameCn) || ln.sku;
+      if (!grp[key]) grp[key] = nextGrp++;
+      ln._rowNo = grp[key];
+    });
+    var so = s(h.so) || s(ctx.orderNo) || '';
+    var po = s(h.po) || '';
+    var terr = s(h.territory) || 'FC01';
+    var r = 5;
+    lines.forEach(function (ln) {
+      var d = ctx.declareMap[ln.sku] || {};
+      var dm = String(ln.dims || '').split(/[xX*×]/).map(num);
+      var vol = ln.volume || (dm[0] && dm[1] && dm[2] ? Math.round(dm[0] * dm[1] * dm[2]) / 1000000 : '');
+      ws.getCell('A' + r).value = ln._rowNo;
+      ws.getCell('B' + r).value = so;
+      ws.getCell('C' + r).value = po;
+      ws.getCell('D' + r).value = terr;
+      ws.getCell('E' + r).value = asosItemOf(ln.sku) || s(d.asosItemCode) || '';
+      ws.getCell('H' + r).value = ln.qty || '';
+      ws.getCell('I' + r).value = ln.ctns || '';
+      ws.getCell('K' + r).value = ln.nwTotal || (d.nw ? Math.round(d.nw * ln.qty * 1000) / 1000 : '');
+      ws.getCell('L' + r).value = ln.gwTotal || (d.gw ? Math.round(d.gw * ln.qty * 1000) / 1000 : '');
+      ws.getCell('M' + r).value = dm[0] || '';
+      ws.getCell('N' + r).value = dm[1] || '';
+      ws.getCell('O' + r).value = dm[2] || '';
+      ws.getCell('P' + r).value = vol;
+      ws.getCell('Q' + r).value = 'CTN';
+      r++;
+    });
+    return { detailRows: lines.length };
+  }
+
   function fill(wb, ctx) {
     var ExcelJS = exceljs();
     if (!ExcelJS) throw new Error('ExcelJS 未加载');
     var ws = wb.getWorksheet('报关资料与ASN') || wb.worksheets[0];
+    if (detectLayout(wb) === 'asos') return fillAsos(ws, ctx);
     writeHead(ws, ctx);
     var lines = packLines(ctx.packing);
     var pk = ctx.packing && ctx.packing.totals ? ctx.packing.totals : {};
@@ -136,5 +196,5 @@
     return { detailRows: lines.length, headWritten: Object.keys(ctx.head || {}).length };
   }
 
-  return { fill: fill, packLines: packLines, detailRow: detailRow, DETAIL_COLS: DETAIL_COLS, DETAIL_START_ROW: DETAIL_START_ROW, setExcelJS: setExcelJS };
+  return { fill: fill, packLines: packLines, detailRow: detailRow, DETAIL_COLS: DETAIL_COLS, DETAIL_START_ROW: DETAIL_START_ROW, setExcelJS: setExcelJS, detectLayout: detectLayout, fillAsos: fillAsos };
 });
