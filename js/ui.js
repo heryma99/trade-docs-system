@@ -11786,7 +11786,7 @@
          装箱清单未选 → 所选订单的聚水潭明细兜底（箱级列无来源留空，重量/品名走主数据），0 行禁用导出 */
       var err = '', lines = [], srcLabel = '装箱清单';
       var pk = w.packingId ? await db.get('packings', w.packingId) : null;
-      var rows0 = pk ? (pk.rows || pk.data || []) : [];
+      var rows0 = pk ? (pk.boxes || pk.rows || pk.data || []) : [];
       if (!rows0.length && w.orderIds.length) {
         var _fbOrders = [];
         for (var fi = 0; fi < w.orderIds.length; fi++) _fbOrders.push(await db.get('orders', w.orderIds[fi]));

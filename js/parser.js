@@ -35,7 +35,13 @@
     height:  ['高', '高CM', 'H', '高(CM)', '高（CM）', '高cm'],
     volume:  ['体积', '体积CBM', 'CBM', '体积(CBM)', '立方', '方数', '体积重', '体积重(kg)', '体积重（kg）', '体积重KG'],
     boxSpec: ['纸箱规格', '箱规', '外箱规格', '纸箱尺寸', '外箱尺寸'],
-    boxWeight: ['包装箱重量（千克）', '包装箱重量', '纸箱重量', '箱皮重', '箱重', 'boxWeight', 'Box Weight', 'Carton Weight', 'Tare Weight']
+    boxWeight: ['包装箱重量（千克）', '包装箱重量', '纸箱重量', '箱皮重', '箱重', 'boxWeight', 'Box Weight', 'Carton Weight', 'Tare Weight'],
+    /* v1.9.67 ASOS 谷仓入库格式装箱清单专列（与 ASN 表头一一对应）：
+       YAT***=S/O 入库单号｜MDA或ASN=P/O#｜目的国=Territory code（实际填仓库代码 FC01/FC04）｜SKU=ITEM#（ASOS 商品码） */
+    asosSo: ['YAT***', 'YAT', 'YAT单号', '入库单号', '仓库入库单'],
+    asosPo: ['MDA或ASN', 'MDA或ASN号', 'MDA', 'ASN单号'],
+    asosTerr: ['目的国', 'TERRITORY CODE', 'TERRITORY', '仓库代码'],
+    asosItem: ['ITEM#', 'ITEM NO', 'ITEM', 'ITEM CODE', 'SKU']
   };
 
   // ---------- 工具 ----------
@@ -210,6 +216,7 @@
       }
     }
     var boxes = [], lastBox = '', lastNo = '';
+    var lastAsosSo = '', lastAsosPo = '', lastAsosTerr = '', lastAsosItem = '';
     var seenBoxKey = {}; // 净重 fallback 用的「箱首行」标记（同箱 boxWeight 只减一次）
     for (var r = h.headerRow + 1; r < rows.length; r++) {
       var row = rows[r] || [];
@@ -244,6 +251,17 @@
       if (cm.width !== undefined) b.width = toNum(row[cm.width]);
       if (cm.height !== undefined) b.height = toNum(row[cm.height]);
       if (cm.volume !== undefined) b.volume = toNum(row[cm.volume]);
+      /* v1.9.67：ASOS 装箱清单的「体积重」列单位是 kg（= 长×宽×高/6000），不是 CBM——
+         标记出来供引擎按箱规换算 CBM，避免把 13.59 当成 CBM 写进 ASN */
+      if (cm.volume !== undefined) {
+        var _vh = norm((rows[h.headerRow] || [])[cm.volume]);
+        if (/体积重/.test(_vh)) b.volumeIsWeight = true;
+      }
+      /* v1.9.67：ASOS 谷仓入库格式专列（YAT/MDA/目的国/SKU）逐行带出，空则沿用上一行同列 */
+      if (cm.asosSo !== undefined) { var _aso = cellText(row[cm.asosSo]).trim(); if (_aso) b.asosSo = _aso; else if (lastAsosSo) b.asosSo = lastAsosSo; else b.asosSo = ''; if (_aso) lastAsosSo = _aso; }
+      if (cm.asosPo !== undefined) { var _apo = cellText(row[cm.asosPo]).trim(); if (_apo) b.asosPo = _apo; else if (lastAsosPo) b.asosPo = lastAsosPo; else b.asosPo = ''; if (_apo) lastAsosPo = _apo; }
+      if (cm.asosTerr !== undefined) { var _att = cellText(row[cm.asosTerr]).trim(); if (_att) b.asosTerr = _att; else if (lastAsosTerr) b.asosTerr = lastAsosTerr; else b.asosTerr = ''; if (_att) lastAsosTerr = _att; }
+      if (cm.asosItem !== undefined) { var _ait = cellText(row[cm.asosItem]).trim(); if (_ait) b.asosItem = _ait; else if (lastAsosItem) b.asosItem = lastAsosItem; else b.asosItem = ''; if (_ait) lastAsosItem = _ait; }
       if (cm.boxSpec !== undefined) b.boxSpec = cellText(row[cm.boxSpec]).trim();
       // 尺寸列缺失时，尝试从「纸箱规格」解析
       if ((!b.length || !b.width || !b.height) && b.boxSpec) {

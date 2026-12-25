@@ -34,7 +34,42 @@
   /** 从装箱数据提取明细行（复用真实装箱表的列语义） */
   function packLines(packing) {
     var rows = (packing && packing.rows) || [];
+    /* v1.9.67：装箱清单实体存的是 parsePacking 的 boxes【对象数组】（非二维行）——
+       原先只读 rows → 选中装箱清单也解析出 0 行（用户反馈「有装箱清单却没识别」根因）。
+       此处兼容两种形态；对象分支额外带出 ASOS 专列（YAT/MDA/Territory/ITEM）与箱号。 */
+    if (!rows.length && packing && packing.boxes && packing.boxes.length) rows = packing.boxes;
     var out = [];
+    /* v1.9.67 三种输入形态判定：
+       ① 二维行数组 [ [A,B,…], … ]（Excel 行）
+       ② 旧式键名对象数组 {A,B,C…,J:款号}（历史测试/聚水潭行）
+       ③ 新式语义对象数组 {sku,qty,boxNo,asosItem…}（parsePacking 的 boxes）
+       仅当含语义键且无 J 键时按 ③ 处理，避免抢走 ② */
+    var isSemantic = !!(rows.length && rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0]) &&
+      (rows[0].sku !== undefined || rows[0].qty !== undefined) && rows[0].J === undefined);
+    if (isSemantic) {
+      rows.forEach(function (b) {
+        var sku = s(b.sku);
+        if (!sku || /^(型号|DESC|Description|款号)/i.test(sku)) return;
+        var q = num(b.qty);
+        if (!q && q !== 0) return;
+        var spec = s(b.boxSpec);
+        var dims = spec || ((b.length || b.width || b.height)
+          ? [b.length, b.width, b.height].filter(function (v) { return v !== undefined && v !== null && v !== ''; }).join('*') : '');
+        out.push({
+          nameCn: s(b.name), qty: q, ctns: num(b.ctns) || 0,
+          nwEach: num(b.nw), gwEach: 0,
+          nwTotal: num(b.nwTotal) || 0,
+          gwTotal: num(b.gwTotal) || 0,
+          boxGw: num(b.gw) || 0,   // v1.9.67：装箱清单毛重是【箱级】属性 → 引擎按件数分摊到 ITEM 行
+          volume: (b.volumeIsWeight ? 0 : num(b.volume)) || 0,
+          usage: s(b.usage), sku: sku, brand: s(b.brand), material: s(b.material),
+          dims: dims, boxNo: s(b.boxNo), orderNo: s(b.orderNo),
+          asosItem: s(b.asosItem), asosSo: s(b.asosSo), asosPo: s(b.asosPo), asosTerr: s(b.asosTerr),
+          _src: 'packing'
+        });
+      });
+      return out;
+    }
     rows.forEach(function (r) {
       // 表头/合计行过滤：必须有型号/款号(J)且数量(B)为数字
       var sku = s(r.J);
@@ -143,18 +178,43 @@
   function asosRows(ctx) {
     var h = ctx.head || {};
     var lines = packLines(ctx.packing);
+    /* v1.9.67 箱级语义（对齐已填版实证）：箱级信息（箱数/尺寸/体积）只写每箱首行，
+       箱规与箱毛重在同箱行间继承；箱毛重按件数分摊到 ITEM 行（清单只给箱毛重） */
+    var gmap = {};
+    lines.forEach(function (ln, i) {
+      var k = (ln.orderNo || '') + '/' + (ln.boxNo || '');
+      if (!gmap[k]) gmap[k] = { first: i, qty: 0, gw: 0, dims: '' };
+      var g = gmap[k];
+      g.qty += num(ln.qty);
+      if (!g.gw && num(ln.gwTotal)) g.gw = num(ln.gwTotal);
+      if (!g.gw && num(ln.boxGw)) g.gw = num(ln.boxGw);
+      if (!g.dims && ln.dims) g.dims = ln.dims;
+      ln._g = k; ln._first = (g.first === i);
+    });
+    /* v1.9.67 修正：箱总量/箱毛重/箱规必须在【统计完成后再回填】——
+       否则每行拿到的是「累计到本行」的件数（5/5、4/4），分摊结果等于原箱毛重 */
+    lines.forEach(function (ln) {
+      var g = gmap[ln._g] || { qty: 0, gw: 0, dims: '' };
+      ln._boxQty = g.qty; ln._boxGw = g.gw; ln._boxDims = g.dims;
+    });
     var grp = {}, nextGrp = 1, unmapped = 0;
-    var so = s(h.so) || s(ctx.orderNo) || '';
-    var po = s(h.po) || '';
-    var terr = s(h.territory) || 'FC01';
     var rows = lines.map(function (ln) {
       var d = ctx.declareMap[ln.sku] || {};
       var key = s(d.nameCn) || s(ln.nameCn) || ln.sku;
       if (!grp[key]) grp[key] = nextGrp++;
-      var dm = String(ln.dims || '').split(/[xX*×]/).map(num);
-      var vol = ln.volume || (dm[0] && dm[1] && dm[2] ? Math.round(dm[0] * dm[1] * dm[2]) / 1000000 : '');
-      var item = asosItemOf(ln.sku) || '';
-      var itemKey = item ? ('SKU:' + ln.sku) : '';
+      var dm = String(ln._boxDims || ln.dims || '').split(/[xX*×]/).map(num);
+      var cbm = (dm[0] && dm[1] && dm[2]) ? Math.round(dm[0] * dm[1] * dm[2] / 100) / 10000 : '';
+      var vol = ln.volume || cbm || '';
+      /* v1.9.67 字段优先级：装箱清单自带（YAT/MDA/Territory/SKU 列） > 向导表头 > 兜底 */
+      var so = ln.asosSo || s(h.so) || s(ctx.orderNo) || '';
+      var po = ln.asosPo || s(h.po) || '';
+      var terr = ln.asosTerr || s(h.territory) || 'FC01';
+      var item = ln.asosItem || '';
+      var itemKey = item ? '装箱清单SKU列' : '';
+      if (!item) {
+        item = asosItemOf(ln.sku) || '';
+        itemKey = item ? ('SKU:' + ln.sku) : '';
+      }
       if (!item) {
         /* v1.9.65 用户拍板：ITEM=SKU，有时也写款号——SKU 键查不到就按款号（styleCode）映射；
            仅用于 ITEM 编码（款式级），净毛重/品名仍按 SKU 精确匹配，防同款不同尺码互相污染 */
@@ -163,14 +223,21 @@
       }
       if (!item && s(d.asosItemCode)) { item = s(d.asosItemCode); itemKey = '主数据字段'; }
       if (!item) unmapped++;
+      /* 重量：净重取主数据单件×数量；毛重优先装箱清单行值，否则按箱毛重分摊，再否则主数据兜底 */
+      var gwVal = num(ln.gwTotal);
+      if (!gwVal && ln._boxGw && ln._boxQty) gwVal = Math.round(ln._boxGw * (num(ln.qty) / ln._boxQty) * 1000) / 1000;
+      if (!gwVal && d.gw) gwVal = Math.round(d.gw * num(ln.qty) * 1000) / 1000;
+      var nwVal = num(ln.nwTotal);
+      if (!nwVal && d.nw) nwVal = Math.round(d.nw * num(ln.qty) * 1000) / 1000;
       return { sku: ln.sku, nameCn: key, item: item, itemKey: itemKey,
         cells: { A: grp[key], B: so, C: po, D: terr, E: item, F: '', G: '',
-          H: ln.qty || '', I: ln.ctns || '', J: '', K: ln.nwTotal || (d.nw ? Math.round(d.nw * ln.qty * 1000) / 1000 : ''),
-          L: ln.gwTotal || (d.gw ? Math.round(d.gw * ln.qty * 1000) / 1000 : ''),
-          M: dm[0] || '', N: dm[1] || '', O: dm[2] || '', P: vol, Q: 'CTN',
+          H: num(ln.qty) || '', I: ln._first ? (num(ln.ctns) || 1) : '', J: '',
+          K: nwVal || '', L: gwVal || '',
+          M: ln._first ? (dm[0] || '') : '', N: ln._first ? (dm[1] || '') : '', O: ln._first ? (dm[2] || '') : '',
+          P: ln._first ? (vol || '') : '', Q: 'CTN',
           R: '', S: '', T: '', U: '' } };
     });
-    return { rows: rows, so: so, po: po, terr: terr, unmapped: unmapped };
+    return { rows: rows, so: s(h.so), po: s(h.po), terr: s(h.territory) || 'FC01', unmapped: unmapped };
   }
   function fillAsos(ws, ctx) {
     var P = asosRows(ctx);
