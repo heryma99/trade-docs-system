@@ -11706,8 +11706,9 @@
       orders.sort(function (a, b) { return b.createdAt - a.createdAt; });
       var rows = orders.map(function (o) {
         var ck = w.orderIds.indexOf(o.id) >= 0 ? ' checked' : '';
+        var src = o.source === 'from_packing' ? '<span class="badge purple">箱单直生</span>' : '<span class="badge blue">聚水潭</span>';
         return '<tr class="checkrow"><td><input type="checkbox" class="asn-ord" value="' + o.id + '"' + ck + '></td>' +
-          '<td class="mono">' + esc(o.orderNo) + '</td><td>' + esc(o.buyer || '') + '</td><td>' + esc(o.country || '') + '</td></tr>';
+          '<td class="mono">' + esc(o.orderNo) + '</td><td>' + src + '</td><td>' + esc(o.buyer || '') + '</td><td>' + esc(o.country || '') + '</td></tr>';
       }).join('');
       var pks = await db.all('packings');
       var pkOpts = pks.map(function (p) {
@@ -11725,12 +11726,60 @@
       var tplOpts = asnTpls.map(function (t) {
         return '<option value="' + esc(t.id) + '"' + (t.id === w.asnTplId ? ' selected' : '') + '>' + esc(t.name || t.fileName || t.id) + '</option>';
       }).join('');
-      body.innerHTML = asnSyncWarn + '<div class="card"><p class="hint">勾选订单 + 选择装箱清单（ASN 明细按装箱行展开）</p>' +
+      body.innerHTML = asnSyncWarn + '<div class="card"><p class="hint">勾选订单即可（可多选合并生成同一份 ASN）；未手动指定装箱清单时自动按勾选订单关联箱单合并</p>' +
+        /* v1.9.72：复用发票/订舱向导同款 order_pick.js 批量勾选（精确匹配 + 差异报告） */
+        '<div id="asn0-pick" style="border:1px solid var(--border,#ddd);border-radius:8px;padding:10px 12px;margin:0 0 12px;background:var(--muted,#fafafa)">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<label for="asn0-pick-input" style="font-weight:600;font-size:13px">订单号批量勾选</label>' +
+            '<input id="asn0-pick-input" class="input mono" style="flex:1;min-width:260px" placeholder="粘贴订单号：一行一个 / 逗号 / 空格分隔">' +
+            '<button class="btn ok" id="asn0-pick-go">批量勾选</button>' +
+            '<button class="btn ghost" id="asn0-pick-clear">清空勾选</button>' +
+          '</div>' +
+          '<div class="hint" style="margin-top:6px">精确匹配订单号；按结果直接勾选（与手工勾选同一权威）；输入 N 个只找到 M 个会逐个列出未找到的单号</div>' +
+          '<div id="asn0-pick-report" class="vres" style="display:none;margin-top:8px"></div>' +
+        '</div>' +
         '<div style="margin-bottom:10px"><label>ASN 模板：</label><select id="asn-tpl" class="input" style="min-width:320px">' + (tplOpts || '<option value="">（模板库无 ASN 模板，请到设置页同步/上传）</option>') + '</select></div>' +
-        '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（不使用装箱清单）</option>' + pkOpts + '</select></div>' +
-        '<table class="grid"><tr><th></th><th>订单号</th><th>买家</th><th>国家</th></tr>' +
-        (rows || '<tr><td colspan="4" class="empty">暂无订单</td></tr>') + '</table>' +
+        '<div style="margin-bottom:10px"><label>装箱清单：</label><select id="asn-packing" class="input" style="min-width:320px"><option value="">（自动按勾选订单关联箱单）</option>' + pkOpts + '</select></div>' +
+        '<table class="grid"><tr><th></th><th>订单号</th><th>来源</th><th>买家</th><th>国家</th></tr>' +
+        (rows || '<tr><td colspan="5" class="empty">暂无订单</td></tr>') + '</table>' +
         '<div style="margin-top:14px"><button class="btn" id="asn-next0">下一步 →</button></div></div>';
+      /* v1.9.72：订单号批量勾选（与发票/订舱向导共用 TD.orderPick，合并进 w.orderIds） */
+      (function () {
+        var op = window.TD && window.TD.orderPick;
+        if (!op) return;
+        var inp = document.getElementById('asn0-pick-input');
+        var go = document.getElementById('asn0-pick-go');
+        var clr = document.getElementById('asn0-pick-clear');
+        function showReport(r) {
+          var rep = document.getElementById('asn0-pick-report'); // 重渲后重新取 DOM
+          if (!rep) return;
+          var txt = op.reportText(r);
+          rep.textContent = txt;
+          rep.className = 'vres ' + (r.missing.length || r.dup.length ? 'warn' : 'ok');
+          rep.style.display = '';
+          if (r.missing.length || r.dup.length) {
+            showModal('<h3>订单号批量勾选结果</h3><div class="vres ' + (r.missing.length ? 'warn' : 'ok') + '" style="margin:12px 0">' + esc(txt) + '</div>' +
+              '<div style="text-align:right;margin-top:12px"><button class="btn" onclick="TDUI.closeModal()">知道了</button></div>');
+          } else toast(txt, 'ok');
+        }
+        if (go) go.onclick = async function () {
+          var nos = op.parseOrderNos(inp ? inp.value : '');
+          if (!nos.length) { toast('请先输入要勾选的订单号', 'err'); return; }
+          var all = await db.all('orders');
+          var r = op.matchOrders(nos, all);
+          r.ids.forEach(function (id) { if (w.orderIds.indexOf(id) < 0) w.orderIds.push(id); });
+          await renderAsnStep(); // async：等重渲完成再写常驻报告
+          showReport(r);
+        };
+        if (clr) clr.onclick = async function () {
+          w.orderIds = [];
+          await renderAsnStep();
+          var _i2 = document.getElementById('asn0-pick-input'), _r2 = document.getElementById('asn0-pick-report');
+          if (_i2) _i2.value = '';
+          if (_r2) { _r2.style.display = 'none'; _r2.textContent = ''; }
+          toast('已清空勾选', 'ok');
+        };
+      })();
       var _tplSel = document.getElementById('asn-tpl');
       if (_tplSel) _tplSel.onchange = function () { w.asnTplId = this.value; };
       /* v1.9.63：ASN 模板「↻ 重新同步模板」按钮（对齐订舱向导 7202 行：重拉团队库修复 fileBuf 残缺） */
@@ -11791,18 +11840,38 @@
         w.step = 2; renderAsnStep();
       };
     } else {
-      /* v1.9.64：导出前映射预览——明细行、版式、E 列映射状态全部先算给用户看；
-         装箱清单未选 → 所选订单的聚水潭明细兜底（箱级列无来源留空，重量/品名走主数据），0 行禁用导出 */
+      /* v1.9.72：未手动指定清单 → 按勾选订单的 packingId 反查关联箱单并合并 boxes（多单合一）；
+         用户拍板 B：整批任一订单无关联箱单即拦截，不生成半截 ASN */
       var err = '', lines = [], srcLabel = '装箱清单';
       var pk = w.packingId ? await db.get('packings', w.packingId) : null;
       var rows0 = pk ? (pk.boxes || pk.rows || pk.data || []) : [];
-      if (!rows0.length && w.orderIds.length) {
-        var _fbOrders = [];
-        for (var fi = 0; fi < w.orderIds.length; fi++) _fbOrders.push(await db.get('orders', w.orderIds[fi]));
-        _fbOrders.forEach(function (o) {
-          ((o && o.items) || []).forEach(function (it) { rows0.push({ A: it.name || '', B: it.qty, J: it.sku }); });
-        });
-        srcLabel = '订单明细兜底（未选装箱清单：箱数/尺寸/体积无来源留空，净毛重走主数据）';
+      if (pk) {
+        srcLabel = '手动指定装箱清单';
+      } else if (w.orderIds.length) {
+        var _selOrders = [], _pkIds = [], _missingOrders = [];
+        for (var fi = 0; fi < w.orderIds.length; fi++) {
+          var _oi = await db.get('orders', w.orderIds[fi]);
+          if (!_oi) continue;
+          _selOrders.push(_oi);
+          if (_oi.packingId) _pkIds.push(_oi.packingId);
+          else _missingOrders.push(_oi.orderNo || _oi.id);
+        }
+        if (_missingOrders.length) {
+          err = '⚠ 以下订单未关联装箱清单，按拍板口径不允许合并生成：' + _missingOrders.join('、') + '。请回上一步取消勾选，或先在「装箱清单」页导入对应箱单。';
+          rows0 = [];
+        } else if (_pkIds.length) {
+          var _allPks = await db.all('packings');
+          var _pkById = {};
+          _allPks.forEach(function (p) { _pkById[p.id] = p; });
+          var _seen = {};
+          _pkIds.forEach(function (pid) {
+            if (_seen[pid]) return;
+            _seen[pid] = 1;
+            var _p = _pkById[pid];
+            if (_p) rows0 = rows0.concat(_p.boxes || _p.rows || _p.data || []);
+          });
+          srcLabel = '关联装箱清单 ' + Object.keys(_seen).length + ' 份合并（' + _selOrders.map(function (o) { return o.orderNo; }).join('、') + '）';
+        }
       }
       try { lines = TD.asnEngine.packLines({ rows: rows0 }); } catch (e) { err = e.message; }
       w._asnPackingRows = rows0; // 导出与预览严格同源
@@ -11847,8 +11916,8 @@
         previewHtml +
         '<p class="hint">表头字段已填 ' + Object.keys(w.head).filter(function (k) { return w.head[k]; }).length + ' 项；系统无来源的列（商检代码/板号/混装编号/手册备案序号等）将留空</p>' +
         '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn ghost" id="asn-back2">← 上一步</button>' +
-        '<button class="btn ok" id="asn-do"' + (lines.length ? '' : ' disabled title="无明细可导出：请回上一步选择装箱清单，或确认所选订单含聚水潭明细"') + '>⬇ 导出 ASN xlsx</button></div>' +
-        (lines.length ? '' : '<p class="vres warn">⚠ 明细 0 行：装箱清单未选且所选订单没有聚水潭明细。请回上一步选择装箱清单（装箱清单页可从聚水潭箱单导入），否则导出件只有表头没有数据。</p>') +
+        '<button class="btn ok" id="asn-do"' + (lines.length ? '' : ' disabled title="无明细可导出：请回上一步勾选已关联箱单的订单或手动指定装箱清单"') + '>⬇ 导出 ASN xlsx</button></div>' +
+        (lines.length ? '' : '<p class="vres warn">⚠ 明细 0 行：请回上一步勾选已关联装箱清单的订单，或手动指定一份装箱清单。</p>') +
         '</div>';
       document.getElementById('asn-back2').onclick = function () { w.step = 1; renderAsnStep(); };
       document.getElementById('asn-do').onclick = async function () {
