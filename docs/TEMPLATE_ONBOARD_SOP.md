@@ -2,7 +2,7 @@
 
 > 适用：trade-docs-system（商单易）模板库任何新模板入库。2026-11-20 用户确认，全团队/全机器统一执行。
 > 本文件随仓库同步；各机器拉取镜像后即持有最新版。
-> 规则索引同步：2026-12-24（对齐 SKILL 88 条红线 + MEMORY 长期规则）
+> 规则索引同步：2026-12-24（对齐 SKILL 101 条红线 + MEMORY 长期规则）
 
 ## 铁律
 1. 每阶段产出可落盘验证产物，不允许"看起来对了"。
@@ -32,9 +32,9 @@
 - 合并从格镜像副作用（v1.6.37）｜ExcelJS 联动污染表头｜PASS1 误清既有内容（B10 邮箱案例）｜多订单明细边界（v1.7.8）｜fileBuf 拉取硬编码扩展名（v1.8.1）。
 
 
-## 红线索引（1–88，规则正文以用户级 SKILL 为准）
+## 红线索引（1–101，规则正文以用户级 SKILL 为准）
 
-> 权威正文：`C:\Users\cn\.workbuddy\skills\新货代模板接入\SKILL.md`（QA 管线 v2，88 条红线）；索引同步日期 2026-12-24。
+> 权威正文：`C:\Users\cn\.workbuddy\skills\新货代模板接入\SKILL.md`（QA 管线 v2，101 条红线）；索引同步日期 2026-12-24。
 > 源码注释中的「红线 N」即指向本索引对应编号；规则更新时先改 SKILL 再同步本表。
 
 | 分类 | 编号 | 要点 |
@@ -73,7 +73,7 @@
   - **G3（红线 87）**：版本 title 仅本版（<=200 字符、版本号<=1）、当前版本 `?v=` >=20 处且无更高版本残留、版本号递增、上一版归档至 `CHANGELOG.md`。
   - **G4（红线 85）**：引擎 `REQUIRED_FIELDS.booking`、UI 校验入口、订舱单模板 `mapping.required` 均不含 POL/POD/运费条款；发票类（kind=invoice）按 v1.9.19 豁免。
 
-## v1.9.59 新增：ZIP 层 schema 三红线（WELLFAST 托书实证）
+## v1.9.59 新增：ZIP 层 schema 五红线（WELLFAST 托书实证，SKILL 97-101）
 
 1. **`<controls>` 必须连带外层 `<mc:AlternateContent>` 包装一起搬**——Excel 亲产模板的结构是双层嵌套；只搬内层 `<controls>` 会挂在 `<worksheet>` 下 → 违反 CT_Worksheet → Excel 拒开（`Workbooks.Open` 抛「Open 方法无效」，无修复提示）。
 2. **worksheet 顶层元素顺序**：`drawing → legacyDrawing → controls`。ExcelJS 丢弃 drawing、zip_post 又把 `<drawing>` 追加到 `</worksheet>` 前，会造成 `legacyDrawing, controls, drawing` 的违规顺序 → 同样拒开。
