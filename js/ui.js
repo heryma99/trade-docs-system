@@ -11817,7 +11817,7 @@
         previewHtml = '<div style="max-height:46vh;overflow:auto"><table class="grid"><tr><th>行</th><th>报关行号</th><th>S/O</th><th>P.O#</th><th>Territory</th><th>ITEM# (E)</th><th>总个数</th><th>箱数</th><th>净重KG</th><th>毛重KG</th><th>长×宽×高</th><th>体积</th><th>标准</th></tr>' +
           P.rows.map(function (rw, ri) {
             return '<tr><td>' + (ri + 1) + '</td><td>' + esc(rw.cells.A) + '</td><td>' + esc(rw.cells.B) + '</td><td>' + esc(rw.cells.C) + '</td><td>' + esc(rw.cells.D) + '</td>' +
-              '<td>' + (rw.cells.E ? esc(rw.cells.E) : '<span class="hint">未映射</span>') + '</td>' +
+              '<td>' + (rw.cells.E ? esc(rw.cells.E) + (rw.itemKey ? '<div class="hint">' + esc(rw.itemKey) + '</div>' : '') : '<span class="hint">未映射</span>') + '</td>' +
               '<td class="num">' + esc(rw.cells.H) + '</td><td class="num">' + esc(rw.cells.I) + '</td>' +
               '<td class="num">' + esc(rw.cells.K) + '</td><td class="num">' + esc(rw.cells.L) + '</td>' +
               '<td class="num">' + esc([rw.cells.M, rw.cells.N, rw.cells.O].filter(function (v) { return v !== ''; }).join('×')) + '</td>' +
