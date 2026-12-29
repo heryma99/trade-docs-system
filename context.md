@@ -1,11 +1,11 @@
 # context.md — 现状快照（覆盖更新）
 
-> 更新：2026-12-29 15:27 GMT+8。开工必读；旧状态以本文件为准。**范围严格限定商单易（trade-docs-system），不外溢到其他项目。**
+> 更新：2026-12-29 15:35 GMT+8。开工必读；旧状态以本文件为准。**范围严格限定商单易（trade-docs-system），不外溢到其他项目。**
 
 ## 线上系统
 - 项目：trade-docs-system（商单易），GitHub Pages 主：https://heryma99.github.io/trade-docs-system/
-- **当前线上版本：v1.9.75**（47 个脚本、42 个模板元数据；`?v=v1.9.75`×25）。
-- 最新提交：`49342bdc7157`（v1.9.75）；回滚链 `_rollback_v1960_20261225/` … `_rollback_v1975_20261229/` 均在 `D:/WB文件/2026-11-16-13-57-45/`。
+- **当前线上版本：v1.9.76**（47 个脚本、42 个模板元数据；`?v=v1.9.76`×25）。
+- 最新提交：`4e162f37cd29`（v1.9.76）；回滚链 `_rollback_v1960_20261225/` … `_rollback_v1976_20261229/` 均在 `D:/WB文件/2026-11-16-13-57-45/`。
 - 权威发布源镜像：`D:/WB文件/2026-11-05-11-57-16/booking_analysis/_calib/tds_mirror/`。
 - 门禁 `tools/deploy_gate.js`：12 PASS / 0 FAIL（G3.2 title ≤200 字符且版本号≤1；G3.3 缓存参数≥20）。
 
@@ -24,9 +24,11 @@
 
 - v1.9.75：第二批唛头映射前 5 家坐标双证并实施——CEVA C40、CHARTERLINK A30、HARVEST A29、GEODIS B39 接 marksRaw（FORTUNES A20 原已正确），17 家回放 68 PASS。
 
+- v1.9.76：补 RHENUS B22、Aramex A31、华纳物流 A29 唛头映射；校正华纳 preset 名为 carrier 精确匹配（原「华纳」从未触发）；20 家唛头回放 80 PASS。
+
 ## 待办
 1. 用户实际操作：硬刷新 → 装箱清单页重传一次 `2100566，2100570.xlsx`（触发旧记录升级带出 ASOS 四列）→ ASN 批量勾选订单合并导出。
 2. 用真实 ASOS 订单做一次真单导出复核（含 Excel COM 渲染目检）。
 3. 外部 62 个 ITEM 对照表需求**已作废**（清单自带 SKU 列）；`build_asos_item_map.py` 仅作缺 SKU 列时的兜底。
-4. **既有缺陷待专项**：CEVA / GEODIS 导出件 Excel 打不开（v1.9.73 基线对照已证实非本次引入，模板含 39 个 ctrlProps / activeX，cols max=16384 收敛无效）→ 另起一批按红线 89 重建模板；CHARTERLINK / HARVEST 已通过 Excel COM 渲染目检。
-5. 剩余 8 家（RHENUS、Aramex、RAINBOW、SFE、VENTANA、AWOT、SANCO、华纳物流）唛头映射待逐家坐标双证 + 拍板；COH B57 说明行一并在第二批校正。
+4. **既有缺陷待专项**：CEVA / GEODIS（v1.9.73 基线对照）+ RHENUS / 华纳物流（v1.9.75 基线对照）导出件 Excel 打不开，均非本次引入 → 另起一批按红线 89 重建模板；CHARTERLINK / HARVEST / Aramex 已通过 Excel COM 渲染目检。
+5. **3 家值区冲突待拍板**：RAINBOW `A29` 已被 `orderNos@cell:SO:` 占用、VENTANA `A30` 已被 `shipperName@prefix:SUPPLIER: ` 占用、SANCO `A22` 是 `{{brandShort}}` 占位符——须拍板让位或另选位置，禁止覆盖既有业务字段；COH B57 说明行一并在专项校正。SFE `A34`、AWOT `A24` 原已映射。
