@@ -1135,6 +1135,7 @@
     { name: 'HARVEST', mode: 'air', extraFields: [{ key: 'flight', label: '航班号', type: 'text' }], cells: {
       A2: 'shipper@lines', A4: 'shipperTel', A10: 'consignee@lines',
       B18: 'flight', I36: 'cargoNature',
+      A29: 'marksRaw', /* v1.9.75 坐标双证：A28:B28 标签，A29:B29 无中竖线同属唛头值区 */
       A30: 'orderNos@line:SO:', C30: 'boxCount', D30: 'gw', F30: 'nameBiQtyDims@line' /* v1.9.7 中文+数量+尺寸 */
     } },
     { name: 'UNITEX', mode: 'air', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }, { key: 'flight', label: '航班号', type: 'text' }], cells: {
@@ -1182,7 +1183,7 @@
       D26: 'nameEn@join:/', D27: 'hs@join:/', I26: 'gwNum', K27: 'volumeNum', E31: 'incoterms'
     }, noFill: ['B23'] },
     { name: 'CHARTERLINK', mode: 'sea', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }], cells: {
-      A1: 'shipper@inline:Shipper托運人 (名稱, 地址, 電話 & 傳真)       ', D40: 'crd', A12: 'consignee', B30: 'boxCount', F31: 'gwNum', H30: 'volumeNum',
+      A1: 'shipper@inline:Shipper托運人 (名稱, 地址, 電話 & 傳真)       ', D40: 'crd', A12: 'consignee', A30: 'marksRaw', B30: 'boxCount', F31: 'gwNum', H30: 'volumeNum',
       C32: 'nameCn@line', D32: 'nameEn@line', E32: 'hsCode@line',
       /* v1.9.6 反馈修复：D15/D21 運費付款方式标记、D25 提单要求、C42 提货地址（固定仓，J2/J3/J5） */
       D15: 'freightTerms@inline:預付  (  )      到付  (  )   ← ', D21: 'freightTerms@inline:裝貨港費用付款方式 預付  (  )      到付 ( )   ← ',
@@ -1276,7 +1277,7 @@
       B37: 'crd', B53: 'remark',
       A6: 'shipper', A14: 'consignee',
       J7: 'etd@inline:ETD:',
-      A40: 'orderNos@line', E40: 'boxCountNum', H40: 'nameDesc',
+      A40: 'orderNos@line', C40: 'marksRaw', E40: 'boxCountNum', H40: 'nameDesc',
       N40: 'gwNum', Q40: 'volumeNum'
     } },
     { name: 'COH', mode: 'sea', extraFields: [
@@ -1426,6 +1427,7 @@
     //   keepDetail:true —— 表头区走表单直写、明细区继续走 KLN 明细预设逐行展开（两者共存）。
     // v1.7.5：GEODIS 重建后补表单直写（模板已按原版还原 + {{占位符}}；直写在最后覆盖，确定性最强）
     { name: 'GEODIS', mode: 'sea', keepDetail: true, cells: {
+      B39: 'marksRaw', /* v1.9.75 坐标双证：B37:C38 标签，B39:C39 合并为首值行 */
       C3: 'shipperName', C4: 'shipperAddr',
       C13: 'consigneeName', C14: 'consigneeAddr', C24: 'notifyName',
       O2: 'shipperName', O12: 'consigneeName', O23: 'notifyName'

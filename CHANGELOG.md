@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.75
+
+v1.9.75 补齐四家订舱模板唛头映射（坐标双证后拍板）：CEVA C40、CHARTERLINK A30、HARVEST A29、GEODIS B39 接 marksRaw，填唛头写原值、不填留空；FORTUNES 原 A20 已正确无需改动。
+
 ## v1.9.74
 
 v1.9.74 订舱单唛头字段统一：bookingCommonMap 认 marksRaw 使 UNITEX 第 3 步显示「唛头（选填）」；marks 与 marksRaw 口径统一为有唛头写原值、无唛头一律留空（不再回落委托号，含 AIT）；KEDI 补 noFill B23 清除 N/M 默认填充，13 家已映射模板真单回放全过。
