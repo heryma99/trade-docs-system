@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.76
+
+v1.9.76 补齐 RHENUS B22、Aramex A31、华纳物流 A29 唛头映射（坐标双证）；校正华纳 preset 名称为 carrier 精确匹配致原 noFill 生效；Aramex 新增 preset 保持全集显隐零回归；20 家唛头回放 80 PASS。SFE/AWOT 原已映射，RAINBOW/VENTANA/SANCO 值区被既有字段占用待拍板。
+
 ## v1.9.75
 
 v1.9.75 补齐四家订舱模板唛头映射（坐标双证后拍板）：CEVA C40、CHARTERLINK A30、HARVEST A29、GEODIS B39 接 marksRaw，填唛头写原值、不填留空；FORTUNES 原 A20 已正确无需改动。

@@ -1095,6 +1095,7 @@
     //   COL House B/L/Surrendered B/L/Seaway Bill/JRC/Herma/Other-TBA/Port to Port×3/Door to Door）。
     //   ActiveX 部分=纯文字标签（无勾选状态），无需同步。
     { name: 'RHENUS', mode: 'sea', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }, { key: 'blType', label: '提单类型', type: 'select', options: ['正本提单', '电放提单', 'SEA WAYBILL'], def: '正本提单' }, { key: 'serviceMode', label: '装运方式', type: 'select', options: ['LCL', 'CY - CY', 'CFS - CY', 'CY - CFS', 'CY - FO', 'CFS - CFS'] }, { key: 'serviceScope', label: '服务类型', type: 'select', options: ['Port to Port', 'Door to Door'] }], cells: {
+      B22: 'marksRaw', /* v1.9.76 坐标双证：B21 标签，B22[lrt] 首值行，B23-B28 为样张唛头内容 */
       B7: 'shipper', B18: 'crd', C25: 'boxCount',
       E23: 'nameCn@1', F23: 'nameCn@2', E24: 'nameEn@1', F24: 'nameEn@2',
       G24: 'gw', H23: 'volume', E25: 'hsCode', F25: 'hsCode'
@@ -1492,9 +1493,11 @@
     { name: 'SANCO', mode: 'air', cells: {}, noFill: [
       'F11', 'E26'
     ] },
-    { name: '华纳', mode: 'air', cells: {}, noFill: [
+    { name: '华纳物流', mode: 'sea', cells: { A29: 'marksRaw' }, noFill: [ /* v1.9.76：名称校正为 carrier 精确匹配（原 '华纳' 从未触发）；A27:B27 标签、A28:B28 提示，A29 首值行 */
       'E8', 'C9', 'A21'
-    ] }
+    ] },
+    /* v1.9.76：Aramex 无既有 preset，补唛头映射；keepCommonFields 保持表单全集显隐零回归 */
+    { name: 'Aramex', mode: 'air', keepCommonFields: true, cells: { A31: 'marksRaw' } }
   ];
 
   function _matchBookingFormPreset(ws, carrier) {
@@ -5049,6 +5052,7 @@
         if (String(BOOKING_FORM_PRESETS[i].name || '').trim().toUpperCase() === _c) { _p = BOOKING_FORM_PRESETS[i]; break; }
       }
       if (!_p) return null;
+      if (_p.keepCommonFields) return null; // v1.9.76：仅补单一映射的 preset，保持原全集显隐，零回归
       var m = { pol: false, pod: false, incoterms: false, vessel: false, etd: false, marks: false, containerType: false, containerQty: false, remark: false };
       var _keys = Object.keys(_p.cells || {});
       for (var j = 0; j < _keys.length; j++) {
