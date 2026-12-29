@@ -1180,7 +1180,7 @@
       A22: 'pol', D22: 'pod', A26: 'orderNos@line:SO： ', C26: 'boxCount',
       A33: 'totalCtns', /* v1.9.11 总数样张 2074pcs 烙死 → 动态件数 */
       D26: 'nameEn@join:/', D27: 'hs@join:/', I26: 'gwNum', K27: 'volumeNum', E31: 'incoterms'
-    } },
+    }, noFill: ['B23'] },
     { name: 'CHARTERLINK', mode: 'sea', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }], cells: {
       A1: 'shipper@inline:Shipper托運人 (名稱, 地址, 電話 & 傳真)       ', D40: 'crd', A12: 'consignee', B30: 'boxCount', F31: 'gwNum', H30: 'volumeNum',
       C32: 'nameCn@line', D32: 'nameEn@line', E32: 'hsCode@line',
@@ -1822,12 +1822,9 @@
       if (spec === 'consigneeAddr') { var cn3 = data.consignee || {}; return String(cn3.address || ''); }
       if (spec === 'shipperName') { var sp2 = data.shipper || {}; return String(sp2.name || ''); }
       if (spec === 'flight') return String(data.flight || '');
-      /* v1.9.7 凯迪拍板：唛头二选一——有唛头用唛头，无唛头（含 N/M）用委托号兜底 */
-      if (spec === 'marks') { var mk = String(data.shippingMarks || ''); if (mk === 'N/M' || !mk) mk = String(data.invoiceNo || ''); return mk; }
-      /* v1.9.59：WELLFAST 专用键分支（与 buildDocData return 两处同步 —— 红线 5）
-         marksRaw：唛头原值，不回落发票号（回落发票号会把单号当唛头，属业务错误）。
-         其余为右侧 6 组选项值区文案 + 明细区 HS 码 / 包装类别。 */
-      if (spec === 'marksRaw') return String(data.marksRaw || '');
+      /* v1.9.74 用户拍板：全模板唛头口径统一——有唛头写原值，无唛头（含 N/M）一律留空，
+         不再回落 invoiceNo/委托号（含 AIT 在内所有模板一致，杜绝「没写唛头却把订单号当唛头」） */
+      if (spec === 'marks' || spec === 'marksRaw') return String(data.marksRaw || '');
       if (spec === 'volDimsSummaryQty') return String(data.volDimsSummaryQty || '');
       if (spec === 'hsCodes') return String(data.hsCodes || '');
       if (spec === 'pkgType') return String(data.pkgType || '');
@@ -5054,6 +5051,8 @@
       var _keys = Object.keys(_p.cells || {});
       for (var j = 0; j < _keys.length; j++) {
         var k = String(_p.cells[_keys[j]]).split('@')[0].split(':')[0];
+        /* v1.9.74：marksRaw 与 marks 同属唛头语义，须同样显示「唛头」输入框（否则 UNITEX 填不了唛头） */
+        if (k === 'marksRaw') k = 'marks';
         if (k in m) m[k] = true;
       }
       m.freightTerms = true;
