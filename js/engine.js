@@ -734,6 +734,24 @@
     });
     var _poLines = (orderList || []);
     var _dimLines = Object.keys(_sum.dims);
+    /* v1.9.73：按箱规统计箱数（仅箱单 boxes 为权威来源，按 订单号/箱号 去重，与 totals 箱级聚合口径一致），
+       供 UNITEX H38「CBM 一行 + 每个箱尺寸*箱数一行」使用；无箱单则为空，不臆造箱规 */
+    var _dimQtyMap = {}, _dimQtyOrder = [];
+    if (opts.packing && opts.packing.boxes && opts.packing.boxes.length) {
+      var _seenDimBox = {}, _dbi = 0;
+      (opts.packing.boxes || []).forEach(function (b) {
+        var _dbk = String(b.orderNo == null ? '' : b.orderNo) + '/' + String(b.boxNo == null ? '' : b.boxNo).trim();
+        if (_dbk === '/') _dbk = '@row' + (_dbi++);
+        if (_seenDimBox[_dbk]) return;
+        _seenDimBox[_dbk] = 1;
+        var _dL = Number(b.length) || 0, _dW = Number(b.width) || 0, _dH = Number(b.height) || 0;
+        var _ds = (_dL && _dW && _dH) ? (_dL + '×' + _dW + '×' + _dH) : String(b.boxSpec || '').trim();
+        if (!_ds) return;
+        if (!_dimQtyMap[_ds]) { _dimQtyMap[_ds] = 0; _dimQtyOrder.push(_ds); }
+        _dimQtyMap[_ds] += 1;
+      });
+    }
+    var _dimQtyLines = _dimQtyOrder.map(function (_ds) { return _ds + '*' + _dimQtyMap[_ds]; });
     var _pairs = [];
     (items || []).forEach(function (it) {
       var k = (String(it.nameCn || '').trim() + ' ' + String(it.nameEn || '').trim()).trim();
@@ -768,6 +786,9 @@
       /* v1.9.43：思诺 A2/A8 区标签含 COMPANY NAME/ADDRESS/CONTACT PERSON/TEL NUMBER/EORI NUMBER 五项，
          原先只写 name+address → 联系人/电话/EORI 全丢。这里给出完整块（仅新键，不改既有键语义）。 */
       shipperFull: [shipper.name, shipper.address, shipper.contact, shipper.tel].filter(Boolean).join('\n'),
+      /* v1.9.73：UNITEX A7 发货人代码（统一信用代码证）/ A9 联系方式（有维护才取，无则留空清样张） */
+      shipperTaxNo: String(shipper.taxNo || ''),
+      shipperContactInfo: [shipper.tel, shipper.email, shipper.contact].filter(Boolean).join(' / '),
       consigneeFull: [consignee.name, consignee.address, consignee.contact, consignee.tel, consignee.eori].filter(Boolean).join('\n'),
       notifyBlock: [notify.name, notify.address].filter(Boolean).join('\n'),
       totalGw: Math.round((totals.gw || 0) * 100) / 100,
@@ -776,6 +797,8 @@
       totalCtnsLower: (totals.boxCount || 0) + 'ctns',
       podCode: (String(meta.pod || '').match(/\b[A-Z]{3}\b/) || [''])[0],
       volDimsSummary: (Math.round((totals.volume || 0) * 1000) / 1000) + 'CBM\n' + _dimLines.join('\n'),
+      /* v1.9.73：UNITEX H38 专用——箱规按箱单 boxes 统计箱数，格式「CBM 一行 + 尺寸*箱数逐行」 */
+      volDimsSummaryQty: _dimQtyLines.length ? ((Math.round((totals.volume || 0) * 1000) / 1000) + 'CBM\n' + _dimQtyLines.join('\n')) : '',
       dimsSummary: _dimLines.join('\n'),
       modsSo: meta.modsSo || '',
       poLine1: _poLines[0] || '', poLine2: _poLines[1] || '', poLine3: _poLines[2] || '',
@@ -1115,12 +1138,17 @@
       A30: 'orderNos@line:SO:', C30: 'boxCount', D30: 'gw', F30: 'nameBiQtyDims@line' /* v1.9.7 中文+数量+尺寸 */
     } },
     { name: 'UNITEX', mode: 'air', extraFields: [{ key: 'crd', label: '货好日期 CRD', type: 'date' }, { key: 'flight', label: '航班号', type: 'text' }], cells: {
-      A3: 'shipperName', A9: 'shipperTel', A14: 'consignee', D15: 'remark', B31: 'crd', B39: 'incoterms', A39: 'orderNos@line',
-      C38: 'nameCn@line', D38: 'nameEn@line', E38: 'hsCode@line',
+      /* v1.9.73 用户拍板重定：A3=A3:B5 合并主格，单格多行写公司名+地址（不能用 @lines，合并从格写不进）；
+         A7=发货人代码(taxNo)、A9=联系方式(tel/email/contact 有维护才取，空值清样张)；
+         A38 唛头只取唛头字段原值 marksRaw（无唛头留空，不回落订单号），移除 A39 orderNos@line 防重复；
+         C/D/E 三列改同源逐行 item:_nameCn@line / item:_name@line / item:hsCode@line（分行、不去重、行行对齐）；
+         H38 改 volDimsSummaryQty（CBM 一行 + 每个箱尺寸*箱数一行） */
+      A3: 'shipper', A7: 'shipperTaxNo', A9: 'shipperContactInfo',
+      A14: 'consignee', D15: 'remark', B31: 'crd', B39: 'incoterms',
+      C38: 'item:_nameCn@line', D38: 'item:_name@line', E38: 'item:hsCode@line',
       F38: 'boxCount', G38: 'gwNum',
-      /* v1.9.3 反馈修复：A38 唛头（以填写为准，原漏配导致唛头写错位覆盖原信息）+ H38 体积尺寸（未显示） */
-      A38: 'marks', H38: 'volDimsSummary'
-    } },
+      A38: 'marksRaw', H38: 'volDimsSummaryQty'
+    }, noFill: ['B8', 'B20'], rowHeights: { '38': 72 } },
     { name: 'RSD', mode: 'air', extraFields: [
       { key: 'flight', label: '航班号', type: 'text' },
       { key: 'pickupTrucking', label: '提货地址/联系人/时间（选填）', type: 'text',
@@ -1800,6 +1828,7 @@
          marksRaw：唛头原值，不回落发票号（回落发票号会把单号当唛头，属业务错误）。
          其余为右侧 6 组选项值区文案 + 明细区 HS 码 / 包装类别。 */
       if (spec === 'marksRaw') return String(data.marksRaw || '');
+      if (spec === 'volDimsSummaryQty') return String(data.volDimsSummaryQty || '');
       if (spec === 'hsCodes') return String(data.hsCodes || '');
       if (spec === 'pkgType') return String(data.pkgType || '');
       if (spec === 'wfShipBy') return String(data.wfShipBy || '');
@@ -1974,6 +2003,8 @@
       if (mSpI) { var sp7 = data.shipper || {}; return mSpI[1] + String(sp7.name || '') + ((sp7.address) ? (String.fromCharCode(10) + String(sp7.address)) : ''); }
       if (spec === 'shipperAddr') { var sp3 = data.shipper || {}; return String(sp3.address || ''); }
       if (spec === 'shipperTel') { var sp4 = data.shipper || {}; return String(sp4.tel || ''); }
+      if (spec === 'shipperTaxNo') { var sp6 = data.shipper || {}; return String(sp6.taxNo || ''); }
+      if (spec === 'shipperContactInfo') { var sp7 = data.shipper || {}; return [sp7.tel, sp7.email, sp7.contact].filter(Boolean).join(' / '); }
       if (spec === 'shipper@lines') {
         var sp5 = data.shipper || {};
         var spRows = [];
@@ -2014,7 +2045,7 @@
         // 不去重：与品名行一一对齐（items 已按 name+hs 聚合，行数天然一致）
         return { __lines: (items || []).map(function (it) { return String(it.hsCode || '').trim(); }).filter(Boolean) };
       }
-      var mIt = spec.match(/^item:([A-Za-z]+)@line$/);
+      var mIt = spec.match(/^item:([A-Za-z_]+)@line$/); // v1.9.73：允许 _name / _nameCn 等纯净品名键
       if (mIt) {
         // items 聚合行字段逐行（boxCount 整数 / gw·volume 数字格式化 / 其余原样）
         var f2 = mIt[1];
@@ -2044,7 +2075,7 @@
     }
     /* v1.9.17：COH 清残留键（cohBlank 等）空值也须写入以清掉模板样张（1/2/FALSE/*above details*），
        这些 key 仅 COH preset 使用，加入白名单不影响其他模板 */
-    var PARTY_CLEAR = /^(shipperName|shipperAddr|consigneeName|consigneeAddr|notifyName|notifyAddr|cohBlank|cohUnNo|cohTaxTitle|cohPickupPlace|cohBlType|cohService|cohContainerQty|cohTruck)$/;
+    var PARTY_CLEAR = /^(shipperName|shipperAddr|consigneeName|consigneeAddr|notifyName|notifyAddr|cohBlank|cohUnNo|cohTaxTitle|cohPickupPlace|cohBlType|cohService|cohContainerQty|cohTruck|shipperTaxNo|shipperContactInfo|marksRaw|volDimsSummaryQty|item:[A-Za-z_]+@line)$/;
     Object.keys(preset.cells).forEach(function (addr) {
       var spec = preset.cells[addr];
       var v = valOf(spec);
@@ -2104,6 +2135,14 @@
         }
       }
     });
+    /* v1.9.73：preset 可声明 rowHeights，保证多行文本格（如 UNITEX H38）在 Excel 中完整显示 */
+    if (preset.rowHeights) {
+      Object.keys(preset.rowHeights).forEach(function (rn) {
+        var row = ws.getRow(Number(rn));
+        var h = Number(preset.rowHeights[rn]);
+        if (row && h > (Number(row.height) || 0)) row.height = h;
+      });
+    }
   }
 
 /** v1.6.20：在前 90 行里找首个命中 anchor 的行号（-1 = 未命中）。 */
