@@ -1,0 +1,20 @@
+# log.md — 决策流水（按日期追加，只增不删）
+
+> 范围严格限定商单易（trade-docs-system），不外溢到其他项目。
+
+## 2026-12-25（v1.9.60–72）
+- 用户要求 22 条 SKU 材质按《需修改.xlsx》逐字写「牛仔布/帆布」（不放 100% 前缀），定为 v158 归一化规则定向例外 → 用户级 MEMORY.md。
+- 用户要求「改任何地方都要考虑上下游谁在消费」，定为铁律 102 → 用户级 MEMORY.md + SKILL + 工作区 MEMORY.md。
+- 拍板发货人信息统一引用主数据：选谁引用谁；提货信息主数据化为 parties type=pickup；历史单证快照要刷新 → 用户级 MEMORY.md。
+- ASOS ASN 接入：原件直拷、与 KYT012 并存、映射表拍板（B=SO手填/C=PO直取/D=FC01可改/E=SKU或款号/F=内部单号-箱号/其余留空）；后续发现真实装箱清单自带 YAT/MDA/目的国/SKU 四列，ITEM# 直取清单 SKU 列，外部对照表作废。
+- 多单合并拍板 B：同批订单任一缺箱单即拦截并列出单号，不生成半截 ASN；多选复用发票同款 `order_pick.js`。
+- 模板显示名由「ASOS ASN（谷仓入库格式）」改为「ASOS ASN」并删提示语。
+- 技术红线 103–112 提炼并固化到 SKILL（详见 `C:/Users/cn/.workbuddy/skills/新货代模板接入/SKILL.md`）。
+
+## 2026-12-28
+- 用户要求梳理十三轮对话可沉淀内容并确认「全部写入 + 四文件落地」。
+- 已写入：用户级 MEMORY.md（M1/M2 两条口径）、SKILL 红线 103–112、工作区 MEMORY.md 指针、SOP 红线索引指针；落地 `AGENTS.md / playbook.md / context.md / log.md` 于本工作区。
+- 联动检查：红线 1–112 连续、SOP 索引同步、四文件就绪；如判错可一键迁移（纠错口令见 playbook.md）。
+- 15:45 收口（用户确认 1+2+3）：四文件范围严格限定商单易并整体迁至商单易项目目录 `tds_mirror/`；移出元规则（协作机制、入库回执与纠错口令仅留用户级 MEMORY.md，上一条所述「见 playbook.md」已失效）；修正「1–112 连续」表述为「1–80、89–112，81–88 空号，新增从 113 起」。
+- 16:23 用户拍板：四文件与 SKILL 分层定位采用方案 A（维持现状）——四文件严格限商单易（AGENTS=规矩 / playbook=做法 / context=现状 / log=流水），SKILL 继续作用户级「技术红线唯一权威源」（现行 1–80、89–112，新增从 113 起），AGENTS.md 保留指针；不迁 SKILL、不合并红线入 AGENTS.md。
+- 2026-12-29 v1.9.73：用户导出 UNITEX 空运托书（BOOKING_2089365_2072176_2104796_2089359.xlsx）反馈四项，逐格取证后拍板：①A3 合并格显示公司名+地址，A7=发货人代码(taxNo)、A9=tel/email/contact 有维护才取（空值清样张 15112405750）；②唛头列只取 marksRaw，移除 A39 orderNos@line；③C/D/E 三列同源逐行分行（同品名不同 HS 分行）；④H38=CBM 一行+箱规*箱数逐行（箱数按箱单 boxes 统计）。实施：engine.js 新增 shipperTaxNo/shipperContactInfo/volDimsSummaryQty 三键（return+valOf 两处同步）、PARTY_CLEAR 扩展、item:([A-Za-z_]+)@line、preset.rowHeights；模板 zip 定点改 E 列宽 16 / D 列宽 19.5；noFill B8/B20 防通用填充误写。验证：本地回放 21 PASS、线上真实引擎+线上真实模板回放 21 PASS、非预设格全量 diff=0、三家回归 35 项、Excel COM 渲染目检通过、门禁 17 PASS；commit faf759d65a23；红线新增 113–114。
