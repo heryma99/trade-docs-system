@@ -28,4 +28,4 @@
 
 ## 已知陷阱速查
 - 合并从格镜像副作用（v1.6.37）｜ExcelJS 联动污染表头｜PASS1 误清既有内容（B10 邮箱案例）｜多订单明细边界（v1.7.8）｜fileBuf 拉取硬编码扩展名（v1.8.1）。
-- 完整红线索引（1–116，81–88 为空号，含 ASOS ASN 与部署链路 103–112、UNITEX 表单修正 113–114、唛头显隐同源 115、CT_SheetPr 顺序归一化 116）见用户级 SKILL：`C:/Users/cn/.workbuddy/skills/新货代模板接入/SKILL.md`。
+- 完整红线索引（1–117，81–88 为空号，含 ASOS ASN 与部署链路 103–112、UNITEX 表单修正 113–114、唛头显隐同源 115、CT_SheetPr 顺序归一化 116、definedNames 原件安全恢复 117）见用户级 SKILL：`C:/Users/cn/.workbuddy/skills/新货代模板接入/SKILL.md`。
