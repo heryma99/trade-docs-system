@@ -301,6 +301,20 @@
         } else {
           s = s.replace(/(<\/worksheet>)/, '<pageSetup fitToWidth="1" fitToHeight="0"/></worksheet>');
         }
+        /* ★ v1.9.77：CT_SheetPr 子元素顺序归一化（tabColor → outlinePr → pageSetUpPr）。
+           ExcelJS 输出会把 <pageSetUpPr> 写在 <outlinePr> 之前（华纳物流实证：
+           <sheetPr><pageSetUpPr fitToPage="1"/><outlinePr .../></sheetPr> → Excel 拒开）。
+           必须放在 fitToPage 注入分支之外——已有 fitToPage="1" 的输出才会走到这里。
+           仅对 inner 完全由这三类自闭合元素组成的情况重排，其余保守不动，零回归。 */
+        s = s.replace(/(<sheetPr\b[^>]*>)([\s\S]*?)(<\/sheetPr>)/, function (mm, open, inner, close) {
+          var tags = inner.match(/<(?:tabColor|outlinePr|pageSetUpPr)\b[^>]*\/>/g) || [];
+          if (tags.length < 2 || tags.join('') !== inner.replace(/>\s+</g, '><').trim()) return mm;
+          var ord = { tabColor: 0, outlinePr: 1, pageSetUpPr: 2 };
+          var sorted = tags.slice().sort(function (a, b) {
+            return ord[(a.match(/^<([A-Za-z]+)/) || [])[1]] - ord[(b.match(/^<([A-Za-z]+)/) || [])[1]];
+          });
+          return sorted.join('') === tags.join('') ? mm : (open + sorted.join('') + close);
+        });
         setText(E, k, s);
         rep.fitSheets++;
       }

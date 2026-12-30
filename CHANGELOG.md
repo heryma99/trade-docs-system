@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.77
+
+v1.9.77 修复华纳物流导出件 Excel 打不开：zip_post 补 CT_SheetPr 子元素顺序归一化（tabColor→outlinePr→pageSetUpPr），纠正 ExcelJS 将 pageSetUpPr 写在 outlinePr 前的 schema 违规；含控件模板基线双跑零回归，华纳物流全量 diff 与 Excel COM 渲染目检通过。
+
 ## v1.9.76
 
 v1.9.76 补齐 RHENUS B22、Aramex A31、华纳物流 A29 唛头映射（坐标双证）；校正华纳 preset 名称为 carrier 精确匹配致原 noFill 生效；Aramex 新增 preset 保持全集显隐零回归；20 家唛头回放 80 PASS。SFE/AWOT 原已映射，RAINBOW/VENTANA/SANCO 值区被既有字段占用待拍板。
