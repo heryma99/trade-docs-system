@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.78
+
+v1.9.78 修复 CEVA 导出件 Excel 打不开：zip_post 补 definedNames 从原件安全恢复（沿用 C2 外部引用清理口径、sheet 名集合一致才恢复），纠正 ExcelJS 重写带单引号 sheet 名与隐藏 WVU 打印区名的 schema 违规；CEVA FAIL→OK 且 8 家基线双跑零回归。
+
 ## v1.9.77
 
 v1.9.77 修复华纳物流导出件 Excel 打不开：zip_post 补 CT_SheetPr 子元素顺序归一化（tabColor→outlinePr→pageSetUpPr），纠正 ExcelJS 将 pageSetUpPr 写在 outlinePr 前的 schema 违规；含控件模板基线双跑零回归，华纳物流全量 diff 与 Excel COM 渲染目检通过。

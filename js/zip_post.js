@@ -1095,6 +1095,36 @@
         }
       } catch (eDn) {}
 
+      /* C3) ★ v1.9.78 CEVA 实证（红线 97/91 逐块二分定位）：ExcelJS 重存 <definedNames> 会把带
+         单引号的 sheet 名转义写坏、丢失隐藏 WVU 打印区名的 localSheetId/hidden 属性 → Excel 拒开。
+         完整导出件仅恢复原件 <definedNames> 块即 OK（FINAL_DNFIX_OK）。安全门槛：输出 sheet 名
+         集合与原件一致才恢复，避免跨模板误替；C2 的外部引用清理在前，本段不复活已清理的悬空命名。 */
+      try {
+        var _wbOut = await readEntry(E, 'xl/workbook.xml');
+        var _wbSrc = await readEntry(srcEntries, 'xl/workbook.xml');
+        if (_wbOut && _wbSrc) {
+          var _dnSrc = String(_wbSrc).match(/<definedNames>[\s\S]*?<\/definedNames>/);
+          var _dnOut = String(_wbOut).match(/<definedNames>[\s\S]*?<\/definedNames>/);
+          var _sh = function (s) {
+            var _re = /<sheet\b[^>]*\bname="([^"]+)"/g, _m, _a = [];
+            while ((_m = _re.exec(String(s))) !== null) _a.push(_m[1].replace(/&apos;/g, "'"));
+            return _a.sort().join('|');
+          };
+          if (_dnSrc && _sh(_wbOut) === _sh(_wbSrc)) {
+            /* 沿用 C2 口径：从原件恢复时同样剔除指向外部工作簿的悬空命名（RSD 实测 92 条） */
+            var _dnClean = _dnSrc[0].replace(/<definedName[^>]*>[^<]*\[\d+\][^<]*<\/definedName>/g, '');
+            if (!_dnOut && _dnClean) {
+              setText(E, 'xl/workbook.xml', String(_wbOut).replace('</workbook>', _dnClean + '</workbook>'));
+              rep.dnRestored = 1;
+            } else if (_dnOut && _dnOut[0] !== _dnClean) {
+              setText(E, 'xl/workbook.xml', String(_wbOut).replace(
+                _dnOut[0], _dnClean || '<definedNames></definedNames>'));
+              rep.dnRestored = 1;
+            }
+          }
+        }
+      } catch (eDn2) {}
+
       E.__report = rep;
       return await rezip(E, codec);
     } catch (e) {
