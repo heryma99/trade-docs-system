@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.79
+
+v1.9.79 修复 RHENUS 导出件 Excel 打不开：zip_post 自证标记改为改写已有 cp:keywords（原无条件追加致双 keywords 违反 schema）；controlPr 引用的 media/image 关系一并搬运并重映射 rId；RHENUS preset 补 noFill 保护 C21 表头与 G11 说明；8 家基线双跑零回归。
+
 ## v1.9.78
 
 v1.9.78 修复 CEVA 导出件 Excel 打不开：zip_post 补 definedNames 从原件安全恢复（沿用 C2 外部引用清理口径、sheet 名集合一致才恢复），纠正 ExcelJS 重写带单引号 sheet 名与隐藏 WVU 打印区名的 schema 违规；CEVA FAIL→OK 且 8 家基线双跑零回归。

@@ -736,9 +736,11 @@
           var rO = await readEntry(E, oRelPath);
           if (rO === null) rO = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
 
-          // 只搬 control/ctrlProp 关系
+          /* 搬 control/ctrlProp 关系；★ v1.9.79 RHENUS 实证：<controlPr r:id> 还引用 media/imageN.emf
+             （控件外观图，原件 sheet rels 有 17 条 image 关系），漏搬 → rId 被重编给 ctrlProp/activeX
+             → controlPr 指向错误类型部件或悬空 → Excel 拒开。image 关系必须一并搬并参与 r:id 重映射 */
           var ctlRels = (rS.match(/<Relationship[^>]*\/>/g) || []).filter(function (r) {
-            return /relationships\/(control|ctrlProp)"/.test(r);
+            return /relationships\/(control|ctrlProp)"/.test(r) || (/relationships\/image"/.test(r) && /Target="\.\.\/media\//.test(r));
           });
           if (!ctlRels.length) continue;
 
@@ -1069,7 +1071,18 @@
         if (_ckE !== null && _ckE !== undefined && _ckE.indexOf('</cp:coreProperties>') >= 0) {
           var _tag = 'tdm-zippost:v1.9.27;carrier=' + String((ctrlData && ctrlData.carrier) || '') +
                      ';ticked=' + (rep.ticked || 0) + ';parts=' + (rep.parts || 0) + ';ctrl=' + (rep.ctrl || 0);
-          setText(E, 'docProps/core.xml', _ckE.replace('</cp:coreProperties>', '<cp:keywords>' + _tag + '</cp:keywords></cp:coreProperties>'));
+          /* ★ v1.9.79 RHENUS 实证：coreProperties 中 <cp:keywords> 只能出现一次（schema maxOccurs=1）。
+             原实现无条件追加第二个 <cp:keywords>；模板本身已有空 <cp:keywords></cp:keywords>（RHENUS）
+             → 双 keywords → Excel 拒开。已有则改写其内容，没有才追加。 */
+          var _ckNew;
+          if (/<cp:keywords\b[^>]*>[\s\S]*?<\/cp:keywords>/.test(_ckE)) {
+            _ckNew = _ckE.replace(/<cp:keywords\b[^>]*>[\s\S]*?<\/cp:keywords>/, '<cp:keywords>' + _tag + '</cp:keywords>');
+          } else if (/<cp:keywords\b[^>]*\/>/.test(_ckE)) {
+            _ckNew = _ckE.replace(/<cp:keywords\b[^>]*\/>/, '<cp:keywords>' + _tag + '</cp:keywords>');
+          } else {
+            _ckNew = _ckE.replace('</cp:coreProperties>', '<cp:keywords>' + _tag + '</cp:keywords></cp:coreProperties>');
+          }
+          setText(E, 'docProps/core.xml', _ckNew);
           rep.tag = _tag;
         }
       } catch (eK) {}

@@ -1099,7 +1099,7 @@
       B7: 'shipper', B18: 'crd', C25: 'boxCount',
       E23: 'nameCn@1', F23: 'nameCn@2', E24: 'nameEn@1', F24: 'nameEn@2',
       G24: 'gw', H23: 'volume', E25: 'hsCode', F25: 'hsCode'
-    } },
+    }, noFill: ['C21', 'G11'] }, /* v1.9.79：保护表头 C21 与说明 G11 不被通用填充误清（全量 diff 实证） */
     { name: 'RXO', mode: 'air', extraFields: [
       { key: 'crd', label: '货好日期 CRD', type: 'date' },
       { key: 'flight', label: '航班号', type: 'text' },
