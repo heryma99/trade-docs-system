@@ -299,7 +299,17 @@
             return r;
           });
         } else {
-          s = s.replace(/(<\/worksheet>)/, '<pageSetup fitToWidth="1" fitToHeight="0"/></worksheet>');
+          /* ★ v1.9.80：CT_Worksheet 元素顺序规定 pageSetup 必须在 pageMargins 之后、
+             且位于 headerFooter / rowBreaks / colBreaks / drawing / legacyDrawing / controls /
+             tableParts / extLst 等之前。原实现直接插到 </worksheet> 前 → 含 drawing（如 CHR 的
+             logo）或页眉页脚/控件的模板变成「…drawing, pageSetup」→ 顺序违规 → Excel 拒开
+             （CHR 实证：模板修好后导出件仍 FAIL，zip_post 写出的 pageSetup 落在 drawing 之后）。
+             改为插到首个「应排在 pageSetup 之后」的元素之前；无此类元素（如 CEVA 类）仍等价于末尾。 */
+          var psTag = '<pageSetup fitToWidth="1" fitToHeight="0"/>';
+          var afterPs = /<(?:headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+          var psHit = afterPs.exec(s);
+          if (psHit) s = s.slice(0, psHit.index) + psTag + s.slice(psHit.index);
+          else s = s.replace(/(<\/worksheet>)/, psTag + '</worksheet>');
         }
         /* ★ v1.9.77：CT_SheetPr 子元素顺序归一化（tabColor → outlinePr → pageSetUpPr）。
            ExcelJS 输出会把 <pageSetUpPr> 写在 <outlinePr> 之前（华纳物流实证：

@@ -2,6 +2,10 @@
 
 > 自 v1.9.48 起，页面版本号悬停提示仅显示最新版本更新内容；历史版本记录归档于本文件。
 
+## v1.9.80
+
+v1.9.80 修复 CHR 订舱单打不开：模板 sheet1.xml 36 行单元格乱序重排；zip_post 的 pageSetup 改为插在 drawing 等元素之前（原追加末尾违反 OOXML 顺序）；模板与 zip_post 双修后 CHR 导出件 Excel 可开
+
 ## v1.9.79
 
 v1.9.79 修复 RHENUS 导出件 Excel 打不开：zip_post 自证标记改为改写已有 cp:keywords（原无条件追加致双 keywords 违反 schema）；controlPr 引用的 media/image 关系一并搬运并重映射 rId；RHENUS preset 补 noFill 保护 C21 表头与 G11 说明；8 家基线双跑零回归。
